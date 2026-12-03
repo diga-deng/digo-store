@@ -46,7 +46,7 @@ const StoreLanguage = (() => {
     'Weather unavailable':'暂无天气数据','No matches.':'没有找到匹配的结果','No pieces selected.':'还没有选衣物','No scenes fit these conditions.':'当前条件下没有合适的场景。',
     'Reference piece':'参考款','Piece details':'单品详情','Close details':'收起详情','Main navigation':'主导航','Conditions':'筛选条件','DIGO home':'DIGO 首页',
     'Scene pieces':'场景中的单品','Search scenes and pieces':'搜索场景和单品','Your days':'我的日程','NewDay':'新建日程','Add a day':'添加日程',
-    'Press and hold':'长按','Looking for a certain scene?':'想找某个场景？','Press and hold on the circle':'长按圆圈','Slide along an arrow to a category':'沿箭头滑向一个类别','Browsing history cleared. Your saved pieces remain.':'浏览记录已清除，收藏的单品已保留。','Open scene map':'打开场景地图','Scene map':'场景地图','Close the scene map':'关闭场景地图','Previous scene':'上一个场景','Next scene':'下一个场景',
+    'Press and hold':'长按','Looking for a certain scene?':'想找某个场景？','Press and hold on the circle':'长按圆圈','Slide along an arrow to a category':'沿箭头滑向一个类别','Browsing history cleared. Your saved pieces remain.':'浏览记录已清除，收藏的单品已保留。','Hold to choose a scene':'长按选场景','Open scene map':'打开场景地图','Scene map':'场景地图','Close the scene map':'关闭场景地图','Previous scene':'上一个场景','Next scene':'下一个场景',
     'All categories':'全部类别','All scenes':'全部场景','Back to everything':'返回全部场景','This scene':'当前场景','You are here':'当前位置',
     'Choose a category':'选择一个类别','Choose a scene':'选择一个场景','Keep holding · slide to a category':'继续按住，滑向一个类别','Let go on a scene':'滑到场景上松手',
     'Work & professional life':'职场与工作','Everyday life & leisure':'日常与休闲','Social & special occasions':'社交与特别时刻','Sport & wellness':'运动与健康','Travel & holidays':'旅行与度假',

@@ -3,8 +3,8 @@ const DayStore = (() => {
   const M=DigoDays, W=DayWardrobe, L=StoreLanguage, tr=L.t;
   const zh=()=>L.get()==="zh-CN";
   Object.assign(symbols,{up:'<path d="m6 14 6-6 6 6"/>',down:'<path d="m6 10 6 6 6-6"/>',mic:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/>'});
-  const conditions=['Time','Place','Activity','With','Budget'], services=['Ride','Reserve'];
-  const choices={Time:['1h','2h','4h','6h','Day'],Activity:['Work','Date','Fun','Rest'], With:['Solo','Friends','Partner','Family'],Ride:['Walk','Transit','Drive','Ride'],Reserve:['Table','Tickets','Entry']};
+  const conditions=['Time','Place','With','Budget'], services=['Ride','Reserve'];
+  const choices={Time:['1h','2h','4h','6h','Day'], With:['Solo','Friends','Partner','Family'],Ride:['Walk','Transit','Drive','Ride'],Reserve:['Table','Tickets','Entry']};
   const readPrefs=() => (world.dayStore ||= {choices:{},delegated:{},worn:{},measures:{}});
   const prefs=() => readPrefs();
   const activeDay=() => world.plans[prefs().day];
@@ -23,6 +23,7 @@ const DayStore = (() => {
   let hold=null, blockClick=0, scrollLeft=0, recognition=null;
   const selected=()=>tab()==='days'?dayFilters:prefs().choices;
   function save() {
+    delete prefs().choices.Activity; // Retire the old filter when updating a saved session.
     const day=activeDay();
     if(day) Object.assign(day,{conditions:{...prefs().choices},delegated:{...prefs().delegated},sceneId:prefs().scene || null,worn:{...prefs().worn}});
     writeWorld();
@@ -75,7 +76,7 @@ const DayStore = (() => {
   function bar() {
     const p=prefs(), c=selected(), days=tab()==='days';
     if(bodyMode) return W.fields.map(k=>chip(k,k,formatMeasure(p.measures[k]))).join('');
-    const keys=days || p.expanded ? conditions:conditions.slice(0,3);
+    const keys=days || p.expanded ? conditions:conditions.slice(0,2);
     let html=keys.map(k=>chip(k,k,c[k])).join('');
     if(days || p.scene) html+='<i class="day-separator" aria-hidden="true"></i>'+services.map(k=>chip(k,k,c[k],!days && p.delegated[k])).join('');
     if(tab()==='wardrobe') {
@@ -104,13 +105,15 @@ const DayStore = (() => {
   function discover() {
     const s=scene();if(!s) return '<div class="day-empty glass-panel" role="status">'+tr('No scenes fit these conditions.')+'</div>';
     const items=pieces(s).filter(p=>!reasons(p,true).length);
-    const ring='<button class="day-ring '+(prefs().usedMap?'':'map-teach')+'" data-do="map" aria-label="'+tr('Open scene map')+'"><span></span></button>';
+    const hint=prefs().usedMap?'':'<small class="day-map-hint">'+tr('Hold to choose a scene')+'</small>';
+    const ring='<button class="day-ring '+(prefs().usedMap?'':'map-teach')+'" data-do="map" aria-haspopup="dialog" aria-label="'+tr('Open scene map')+'"><span aria-hidden="true"></span>'+hint+'</button>';
     return '<section class="day-poster" data-scene="'+esc(s.id)+'" aria-label="'+esc(tr(sceneLabel(branchForScene(s.id),s)))+'">'+ring+
       '<aside class="day-rail" aria-label="'+tr('Scene pieces')+'">'+items.map(p=>'<button class="day-tile glass" data-do="item" data-id="'+esc(p.id)+'" aria-label="'+(zh()?'查看':'View ')+esc(name(p))+'" aria-expanded="'+(p.id===itemId)+'"><i aria-hidden="true"></i>'+W.art(p)+'</button>').join('')+'</aside>'+
       '<div class="day-arrows">'+action('prev',icon('up'),'Previous scene')+action('next',icon('down'),'Next scene')+'</div></section>';
   }
   function dayChoices(d) {
-    return {Time:d.conditions?.Time || d.duration,Place:d.conditions?.Place || d.place,Activity:d.conditions?.Activity || d.occasion,With:d.conditions?.With,Budget:d.conditions?.Budget || d.budget,...d.conditions};
+    const c=d.conditions || {};
+    return {Time:c.Time || d.duration,Place:c.Place || d.place,With:c.With,Budget:c.Budget || d.budget,Ride:c.Ride,Reserve:c.Reserve};
   }
   function dayImages(d){
     const worn=d.worn || {};
@@ -123,8 +126,10 @@ const DayStore = (() => {
     const closest=[...filtered].filter(d=>d.date).sort((a,b)=>Math.abs(localDate(a.date)-localDate(M.today()))-Math.abs(localDate(b.date)-localDate(M.today())))[0]?.id;
     const cards=filtered.sort((a,b)=>(a.date || '9999').localeCompare(b.date || '9999')).map(d=>{
       const c=dayChoices(d), date=localDate(d.date);
+      const selectedScene=d.sceneId && sceneFor(d.sceneId);
+      const title=d.title && d.title!=='Day'?d.title:selectedScene?tr(sceneLabel(branchForScene(selectedScene.id),selectedScene)):tr('Days');
       const label=date && !Number.isNaN(+date)?(zh()?date.toLocaleDateString('zh-CN',{month:'numeric',day:'numeric',weekday:'short'}):date.toLocaleDateString('en-US',{weekday:'short'})+' '+date.getDate()):tr('Undated');
-      return '<button class="day-card glass '+(d.id===closest?'selected':'')+'" data-do="open-day" data-id="'+esc(d.id)+'"><strong>'+esc(label)+'</strong><span>'+esc([c.Activity?tr(c.Activity):d.title==='Day'?tr('Days'):d.title,c.Time?L.choice('Time',c.Time):''].filter(Boolean).join(' · '))+'</span><span class="day-mini">'+dayImages(d)+'</span><span class="day-marks">'+services.filter(k=>c[k] || d.delegated?.[k]).map(k=>'<i class="glass '+(d.delegated?.[k]?'delegated':'')+'">'+tr(k)+'</i>').join('')+'</span></button>';
+      return '<button class="day-card glass '+(d.id===closest?'selected':'')+'" data-do="open-day" data-id="'+esc(d.id)+'"><strong>'+esc(label)+'</strong><span>'+esc([title,c.Time?L.choice('Time',c.Time):''].filter(Boolean).join(' · '))+'</span><span class="day-mini">'+dayImages(d)+'</span><span class="day-marks">'+services.filter(k=>c[k] || d.delegated?.[k]).map(k=>'<i class="glass '+(d.delegated?.[k]?'delegated':'')+'">'+tr(k)+'</i>').join('')+'</span></button>';
     }).join('');
     return '<section class="day-cards" aria-label="'+tr('Your days')+'">'+cards+'<button class="day-add-card glass" data-menu="NewDay" aria-label="'+tr('Add a day')+'">'+icon('plus')+'</button></section>';
   }
@@ -355,9 +360,9 @@ const DayStore = (() => {
     if(!e.isPrimary || e.button!==0 || !e.target.closest('.day-shell'))return;
     blockClick=0;
     const target=e.target.closest('[data-menu],.day-strip,.day-figure-stage,.day-poster');
-    if(!target || e.target.closest('.day-pop,.day-face,.day-nav,.day-detail'))return;
+    if(!target || e.target.closest('.day-pop,.day-face,.day-nav,.day-detail,.day-rail,.day-arrows'))return;
     const chip=target.dataset.menu, figure=target.closest('.day-figure-stage');
-    const browsable=target.matches('.day-poster') && !e.target.closest('button,a');
+    const browsable=target.matches('.day-poster') && !e.target.closest('button:not(.day-ring),a');
     if(!chip && !figure && !browsable)return;
     clearPending();
     hold={target,id:e.pointerId,x:e.clientX,y:e.clientY,row:target.closest('.day-strip')?.dataset.row,browsable,fired:false};
@@ -382,7 +387,10 @@ const DayStore = (() => {
     const h=hold,dx=e.clientX-h.x,dy=e.clientY-h.y; clearPending();h.target.style.removeProperty('--drag');
     if(h.fired){blockClick=performance.now()+450;return;}
     if(h.row&&!bodyMode&&Math.abs(dx)>28&&Math.abs(dx)>Math.abs(dy)){blockClick=performance.now()+450;swap(h.row,-Math.sign(dx));}
-    else if(h.browsable&&Math.abs(dy)>32&&Math.abs(dy)>Math.abs(dx)){blockClick=performance.now()+450;step(-Math.sign(dy));}
+    else if(h.browsable && Math.hypot(dx,dy)>10){
+      blockClick=performance.now()+450;
+      if(Math.abs(dy)>32 && Math.abs(dy)>Math.abs(dx))step(-Math.sign(dy));
+    }
   });
   document.addEventListener('pointercancel',()=>{hold?.target.style.removeProperty('--drag');clearPending();});
   document.addEventListener('contextmenu',e=>{if(e.target.closest('.day-ring,.day-strip,.day-figure-stage,[data-menu="Ride"],[data-menu="Reserve"],[data-menu="Buy"]'))e.preventDefault();});
@@ -513,5 +521,11 @@ const DayStore = (() => {
   document.addEventListener('change',e=>{if(e.target.matches('[data-store-language]'))L.set(e.target.value);});
   document.addEventListener('scroll',position,true);
   window.addEventListener('resize',position);
-  return {render,mapChoice,visibleScenes,markMapUsed(){prefs().usedMap=true;save();document.querySelector('.day-ring')?.classList.remove('map-teach');},showItem(id){if(document.querySelector('.day-shell')&&lookup(id)){itemId=id;menu='';paint();return true;}return false;}};
+  return {render,mapChoice,visibleScenes,markMapUsed(){
+    clearPending();
+    if(prefs().usedMap)return;
+    prefs().usedMap=true;save();
+    document.querySelector('.day-ring')?.classList.remove('map-teach');
+    document.querySelector('.day-map-hint')?.remove();
+  },showItem(id){if(document.querySelector('.day-shell')&&lookup(id)){itemId=id;menu='';paint();return true;}return false;}};
 })();

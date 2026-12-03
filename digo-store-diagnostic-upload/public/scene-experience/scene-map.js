@@ -3,7 +3,7 @@
 (function () {
   const HOLD_MS = 380, DWELL_MS = 240, HINT_KEY = 'digo-scene-map-guide-v3';
   const root = () => document.querySelector('#overlay-root');
-  let hold = null, map = null, hintTimer = 0;
+  let hold = null, map = null, hintTimer = 0, suppressReleaseClick = false;
 
   const tr=StoreLanguage.t;
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -120,12 +120,12 @@
 
   function cancelHold() { if (hold) { clearTimeout(hold.timer); hold = null; } }
   document.addEventListener('pointerdown', event => {
+    suppressReleaseClick = false;
     hideHint();
     cancelHold();
     if (isOpen() || !event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
-    const ring = event.target.closest?.('.day-ring');
-    const poster = ring?.closest('.day-poster') || event.target.closest?.('.discover-poster:not(.piece-poster)');
-    if (!poster || (!ring && event.target.closest('button, a, .life-rail'))) return;
+    const poster = event.target.closest?.('.day-poster, .discover-poster:not(.piece-poster)');
+    if (!poster || event.target.closest('button:not(.day-ring), a, .day-rail, .day-arrows, .life-rail')) return;
     const start = {x: event.clientX, y: event.clientY};
     hold = {id: event.pointerId, ...start, timer: setTimeout(() => {
       const pending = hold; hold = null;
@@ -144,7 +144,8 @@
     cancelHold();
     if (!isOpen() || !map.holding || event.pointerId !== map.pointerId) return;
     clearTimeout(map.dwell);
-    const node = event.type === 'pointerup' ? map.hover : null;
+    suppressReleaseClick = event.type === 'pointerup';
+    const node = suppressReleaseClick ? map.hover : null;
     map.holding = false; map.pointerId = null;
     if (node && node.kind !== 'close') choose(node.kind, node.id);
     else draw('');
@@ -153,9 +154,15 @@
   document.addEventListener('pointerup', release, true);
   document.addEventListener('pointercancel', release, true);
   document.addEventListener('contextmenu', event => {
-    if (isOpen() || (hold && event.target.closest?.('.discover-poster'))) event.preventDefault();
+    if (isOpen() || (hold && event.target.closest?.('.day-poster, .discover-poster'))) event.preventDefault();
   });
   document.addEventListener('click', event => {
+    // The same touch that selects a scene can generate a click after the map closes.
+    if (suppressReleaseClick && event.detail) {
+      suppressReleaseClick = false;
+      event.preventDefault(); event.stopPropagation();
+      return;
+    }
     if (!isOpen()) return;
     const node = event.target.closest('[data-map]');
     event.preventDefault(); event.stopPropagation();

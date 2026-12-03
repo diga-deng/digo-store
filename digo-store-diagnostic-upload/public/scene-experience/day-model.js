@@ -18,12 +18,11 @@ const DigoDays = (() => {
     return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
   };
   function sceneReasons(scene, choices, places) {
-    const [act, length] = visits[scene.id] || [];
+    const length = visits[scene.id]?.[1] || 0;
     const why = [], city = locations[scene.id] || scene.city;
     if (choices.Place && city && choices.Place !== city) why.push('Located in ' + city);
     const travel = places.find(p => p.name === (choices.Place || city))?.minutes || 0;
-    if (travel + (length || 0) > minutes(choices.Time)) why.push((length || 0) + ' min planned visit' + (travel ? ' + ' + travel + ' min travel' : ''));
-    if (choices.Activity && act && choices.Activity !== act) why.push(act + ' scene');
+    if (travel + length > minutes(choices.Time)) why.push(length + ' min planned visit' + (travel ? ' + ' + travel + ' min travel' : ''));
     if (choices.With && company[scene.id] && !company[scene.id].includes(choices.With)) why.push('Planned for ' + company[scene.id].join(' / '));
     if (choices.Budget && Number.isFinite(scene.costUSD) && scene.costUSD > Number(choices.Budget)) why.push('Visit exceeds $' + choices.Budget);
     return why;
@@ -48,7 +47,6 @@ const DigoDays = (() => {
     if (matches && !matches.length) why.push('Outside the measured size chart');
     else if (size && Array.isArray(p.availableSizes) && !p.availableSizes.includes(size)) why.push('Size ' + size + ' unavailable');
     if (weather?.wet && Number(measures.Leg) > 0 && p.inseamCm > measures.Leg && garment(p) === 'bottom') why.push('Hem extends past your inseam in wet weather');
-    if (choices.Activity && Array.isArray(p.testedActivities) && !p.testedActivities.includes(choices.Activity)) why.push('Outside tested activities');
     const usd = (p.currency || 'USD').toUpperCase() === 'USD' ? (Number.isFinite(p.price_cents) ? p.price_cents / 100 : p.price) : null;
     if (budget && choices.Budget && Number.isFinite(usd) && usd > Number(choices.Budget)) why.push('Price exceeds $' + choices.Budget);
     return why;

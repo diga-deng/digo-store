@@ -8,6 +8,12 @@ test('uses each visit length plus known travel time and keeps an exact boundary'
   assert.match(M.sceneReasons(scene,{Place:'A',Time:'1h'},nearby)[0],/60 min travel/);
   assert.deepEqual(M.sceneReasons(scene,{},[]),[]);
 });
+test('an activity saved by an older storefront never limits browsing or fitting', () => {
+  const choices={Activity:'Work'};
+  for (const id of Object.keys(M.visits)) assert.deepEqual(M.sceneReasons({id},choices,[]),[]);
+  assert.deepEqual(M.pieceReasons({testedActivities:['Fun']},{choices}),[]);
+});
+
 test('uses documented measurements and arrival dates for the fitting room', () => {
   const p={name:'Trousers',arrivalDate:'2026-12-08',inseamCm:85,sizeChart:[{size:'M',Waist:[70,78]}]};
   const current={measures:{Waist:80,Leg:78},weather:{wet:true},date:'2026-12-05'};

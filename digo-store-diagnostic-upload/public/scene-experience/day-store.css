@@ -23,8 +23,9 @@ body.day-open { margin:0; overflow:hidden; background:#242422; color:#fff; }
 .day-corner-wrap>button,.day-arrows button { display:grid;place-items:center;width:36px;height:36px;border-radius:50%;position:relative; }
 .day-main { position:absolute; inset:0; width:100%; margin:0; max-width:none; pointer-events:none; }
 .day-main :is(section,button,a,input,aside,form) { pointer-events:auto; }
-.day-poster { position:absolute;inset:0;touch-action:none; }
+.day-poster { position:absolute;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none; }
 .day-ring { position:absolute; top:50%;left:50%;transform:translate(-50%,-50%);height:64px;width:64px;border-radius:50% !important; border:1px solid #ffffff94 !important; background:#ffffff12 !important; backdrop-filter:blur(4px);box-shadow:0 1px 14px #0002,inset 0 1px 0 #ffffff30;touch-action:none !important; }
+.day-map-hint { position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;font-weight:500;color:white;text-shadow:0 1px 4px #000,0 0 8px #000a;pointer-events:none; }
 .day-ring>span { position:absolute;inset:7px;border:1px solid #ffffff57; border-radius:50%; }
 .day-ring::after,.hold-teach::after,.swipe-shadow { pointer-events:none;position:absolute;width:15px;height:15px;border-radius:50%;background:#22282e77;box-shadow:0 0 0 3px #ffffff20; }
 .map-teach::after,.hold-teach::after { content:"";top:50%;left:50%;animation:day-press 3.8s ease-in-out infinite; }

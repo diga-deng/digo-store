@@ -25,6 +25,7 @@ const DayWardrobe = (() => {
   }
   function current(which, prefs) {
     const list = row(which);
+    if (prefs.worn?.[which] === null) return undefined;
     return list.find(x => x.id === prefs.worn?.[which]) || list[0];
   }
   function art(p, alt = '') {

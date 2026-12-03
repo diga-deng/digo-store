@@ -41,6 +41,7 @@ const DayStore = (() => {
   function reasons(p,budget=false) { return M.pieceReasons(p,{...facts(),owned:W.records().some(r=>r.id===p.id&&r.owned),budget}); }
   function hidden() {
     const result=sceneRows().filter(x=>x.why.length).map(({s,why})=>[sceneLabel(branchForScene(s.id),s),why]);
+    for(const city of context.places) if(city.minutes>M.minutes(prefs().choices.Time)) result.push([city.name,[city.minutes+' min estimated travel']]);
     const used=new Set();
     for(const s of visibleScenes()) for(const p of pieces(s)) if(!used.has(p.id)) {
       used.add(p.id);const why=reasons(p,true);if(why.length) result.push([name(p),why]);
@@ -111,7 +112,8 @@ const DayStore = (() => {
     return {Time:d.conditions?.Time || d.duration,Place:d.conditions?.Place || d.place,Activity:d.conditions?.Activity || d.occasion,With:d.conditions?.With,Budget:d.conditions?.Budget || d.budget,...d.conditions};
   }
   function dayImages(d){
-    const ids=Object.values(d.worn||{}).filter(Boolean);
+    const worn=d.worn || {};
+    const ids=[worn.top,...(M.garment(lookup(worn.top)||{})==='dress'?[]:[worn.bottom])].filter(Boolean);
     const items=ids.length?ids.map(lookup):world.versions[d.candidateIds?.[0]]?.items?.map(itemInfo) || [];
     return items.filter(Boolean).slice(0,2).map(p=>W.art(p)).join('');
   }
@@ -205,7 +207,7 @@ const DayStore = (() => {
     if(k==='Weather')return '<p>'+esc(context.weather?(c.Place || context.places[0]?.name || '')+' · '+(activeDay()?.date || 'Now'):'Weather unavailable')+'</p>';
     if(k==='Place') {
       const options=tab()==='days'?[...new Set(plans().map(d=>dayChoices(d).Place).filter(Boolean))].map(name=>({name})):context.places.filter(place=>place.minutes<=M.minutes(c.Time));
-      return options.map((v,i)=>option(k,v.name,v.name+(i && Number.isFinite(v.minutes)?' · '+v.minutes+'m':''))).join('') + (contextBusy?'<p>Checking routes…</p>':!options.length?'<p>No verified places.</p>':'')+(options.length>1 && tab()!=='days'?'<p>Estimated one-way '+(c.Ride==='Walk'?'walk':'drive')+'</p>':'');
+      return options.map((v,i)=>option(k,v.name,v.name+(i && Number.isFinite(v.minutes)?' · '+v.minutes+'m':''))).join('') + (contextBusy?'<p>Checking routes…</p>':!options.length?'<p>No verified places.</p>':'')+(options.length>1 && tab()!=='days'?'<p>Estimated one-way '+(c.Ride==='Walk'?'walk':'drive')+'</p>':'')+(tab()==='days'?'':'<small class="day-source"><a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OSM</a></small>');
     }
     if(k==='Budget') return '<form data-form="budget">'+input('amount','number','Maximum · USD',c.Budget || '','min="0" max="1000000" step="1" required')+'<button>Apply</button></form>'+(c.Budget?button('clear-budget','Clear'):'');
     if(choices[k])return choices[k].map(v=>option(k,v)).join('')+(services.includes(k)&&tab()!=='days'?jump(k):'');
@@ -275,7 +277,11 @@ const DayStore = (() => {
   }
   function wear(id) {
     const p=lookup(id);if(!p)return;
-    const what=M.garment(p);if(what!=='other')prefs().worn[what==='dress'?'top':what]=id;
+    const what=M.garment(p);
+    if(what!=='other')prefs().worn[what==='dress'?'top':what]=id;
+    if(what==='bottom' && M.garment(W.current('top',prefs())?.p || {})==='dress') {
+      prefs().worn.top=W.row('top').find(r=>M.garment(r.p)!=='dress')?.id || null;
+    }
     save();
   }
   function tryPiece(id) {

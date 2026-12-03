@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -10,23 +13,39 @@ async function json(url: URL, seconds = 5) {
   return response.json();
 }
 
+// Names and coordinates from GeoNames cities15000, CC BY 4.0.
+let centers: City[] | undefined;
+function nearbyCenters(origin: City) {
+  if (!centers) {
+    const bytes = readFileSync(join(process.cwd(), "lib", "cities15000.tsv.gz"));
+    centers = gunzipSync(bytes).toString("utf8").trim().split("\n").map(line => {
+      const [name,lat,lon] = line.split("\t");
+      return {name,lat:Number(lat),lon:Number(lon),minutes:0};
+    });
+  }
+  const used = new Set([origin.name.toLowerCase()]);
+  return centers.map(city => ({city, distance:distance(city,origin)}))
+    .filter(entry => entry.distance < 1.0)
+    .sort((a,b) => a.distance - b.distance)
+    .filter(({city}) => {
+      const key = city.name.toLowerCase();
+      if (used.has(key)) return false;
+      used.add(key);
+      return true;
+    }).slice(0,12).map(entry => entry.city);
+}
 async function nearby(origin: City, mode: string): Promise<City[]> {
-  const q = new URL("https://overpass-api.de/api/interpreter");
-  q.searchParams.set("data", `[out:json][timeout:4];node(around:80000,${origin.lat},${origin.lon})["place"~"^(city|town)$"]["name"];out body 100;`);
-  const data = await json(q, 7);
-  const seen = new Set([origin.name.toLowerCase()]);
-  const candidates: City[] = (data.elements || []).map((n: { tags: Record<string,string>; lat: number; lon: number }) => ({
-    name:n.tags["name:en"] || n.tags.name, lat:n.lat, lon:n.lon, minutes:0
-  })).sort((a: City,b: City) => distance(a,origin) - distance(b,origin)).filter((c: City) => {
-    const key = c.name.toLowerCase();
-    if (seen.has(key) || !Number.isFinite(c.lat) || !Number.isFinite(c.lon)) return false;
-    seen.add(key);
-    return true;
-  }).slice(0,12);
-  if (!candidates.length || mode === "Transit") return [];
+  if (mode === "Transit") return [];
+  const candidates = nearbyCenters(origin);
+  if (!candidates.length) return [];
   const points = [origin,...candidates].map(c => c.lon + "," + c.lat).join(";");
   const walking = mode === "Walk";
-  const matrix = await json(new URL(`https://routing.openstreetmap.de/routed-${walking ? "foot" : "car"}/table/v1/${walking ? "walking" : "driving"}/${points}?sources=0`));
+  const path = `/table/v1/${walking ? "walking" : "driving"}/${points}?sources=0&generate_hints=false`;
+  const url = new URL(`https://routing.openstreetmap.de/routed-${walking ? "foot" : "car"}${path}`);
+  const matrix = await json(url,7).catch(error => {
+    if (walking) throw error;
+    return json(new URL("https://router.project-osrm.org" + path),6);
+  });
   const seconds = matrix.durations?.[0];
   return candidates.map((c,i) => ({...c, minutes:typeof seconds?.[i+1] === "number" ? Math.ceil(seconds[i+1] / 60) : Infinity})).filter(c => Number.isFinite(c.minutes)).sort((a,b) => a.minutes - b.minutes);
 }

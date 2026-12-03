@@ -124,3 +124,5 @@ body.day-open { margin:0; overflow:hidden; background:#242422; color:#fff; }
 .day-shell .day-garment>img,.day-shell .day-tile>img {min-height:0;min-width:0;max-height:100%;max-width:100%;}
 .day-shell .day-garment>img {transform:scale(1.12);}
 .day-card .day-mini {align-items:center;}
+.day-source {display:flex;align-items:center;justify-content:center;gap:3px;margin:5px;color:#ffffffce;}
+.day-pop .day-source a {display:inline-flex;width:auto;padding:3px;font-size:10px;}

@@ -1,6 +1,7 @@
 /* The three storefront tabs share deliberate selections, the existing wardrobe and checkout. */
 const DayStore = (() => {
-  const M=DigoDays, W=DayWardrobe;
+  const M=DigoDays, W=DayWardrobe, L=StoreLanguage, tr=L.t;
+  const zh=()=>L.get()==="zh-CN";
   Object.assign(symbols,{up:'<path d="m6 14 6-6 6 6"/>',down:'<path d="m6 10 6 6 6-6"/>',mic:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/>'});
   const conditions=['Time','Place','Activity','With','Budget'], services=['Ride','Reserve'];
   const choices={Time:['1h','2h','4h','6h','Day'],Activity:['Work','Date','Fun','Rest'], With:['Solo','Friends','Partner','Family'],Ride:['Walk','Transit','Drive','Ride'],Reserve:['Table','Tickets','Entry']};
@@ -10,10 +11,10 @@ const DayStore = (() => {
   const facts=() => ({choices:prefs().choices,date:activeDay()?.date || M.today(),size:W.sizeFor(prefs()),measures:prefs().measures,weather:context.weather});
   const plans=() => Object.values(world.plans).filter(x=>!x.archived);
   const localDate=date => date ? new Date(date+'T12:00:00') : null;
-  const button=(doWhat,label,attrs='')=>'<button type="button" data-do="'+doWhat+'" '+attrs+'>'+label+'</button>';
-  const action=(name,label,title)=>button(name,label,'aria-label="'+esc(title || name)+'"');
-  const input=(name,type,label,value='',extra='')=>'<label>'+esc(label)+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
-  const name=M.publicName;
+  const button=(doWhat,label,attrs='')=>'<button type="button" data-do="'+doWhat+'" '+attrs+'>'+(attrs.includes('data-id=') || doWhat==='choose' || label.includes('<')?label:tr(label))+'</button>';
+  const action=(name,label,title)=>button(name,label,'aria-label="'+esc(tr(title || name))+'"');
+  const input=(name,type,label,value='',extra='')=>'<label>'+esc(label==='Date' && type==='date' && zh()?'日期':tr(label))+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
+  const name=p=>world.owned.some(record=>record.id===p.id)?M.publicName(p):L.product(M.publicName(p));
   const paths=new Set(['','scene','discover','series','wardrobe','days','world','plans','style','taste','product','search','account','references','brand']);
   const path=()=>route().split('/').filter(Boolean);
   const tab=()=>['days','account','plans'].includes(path()[0])?'days':['wardrobe','world'].includes(path()[0])?'wardrobe':'discover';
@@ -69,7 +70,7 @@ const DayStore = (() => {
   }
   function chip(k,label,value,delegate=false) {
     const hint=services.includes(k) && tab()!=='days' && !prefs().didDelegate && !(k==='Ride'&&['Walk','Drive'].includes(value));
-    return '<button type="button" data-menu="'+esc(k)+'" aria-expanded="'+(menu===k)+'" class="glass chip '+(delegate?'delegated':value?'selected':'')+(hint?' hold-teach':'')+'">'+esc(label || k)+(value&&label===k?' · '+esc(k==='Budget'?'$'+value:value):'')+'</button>';
+    return '<button type="button" data-menu="'+esc(k)+'" aria-expanded="'+(menu===k)+'" class="glass chip '+(delegate?'delegated':value?'selected':'')+(hint?' hold-teach':'')+'">'+esc(tr(label || k))+(value&&label===k?' · '+esc(k==='Budget'?'$'+value:L.choice(k,value)):'')+'</button>';
   }
   function bar() {
     const p=prefs(), c=selected(), days=tab()==='days';
@@ -79,9 +80,9 @@ const DayStore = (() => {
     if(days || p.scene) html+='<i class="day-separator" aria-hidden="true"></i>'+services.map(k=>chip(k,k,c[k],!days && p.delegated[k])).join('');
     if(tab()==='wardrobe') {
       const w=context.weather;
-      html+=chip('Weather',w?w.degrees+'° · '+w.condition:'Weather',!!w);
+      html+=chip('Weather',w?w.degrees+'° · '+(zh() && w.condition==='Clear'?'晴':tr(w.condition)):'Weather',!!w);
     }
-    if(tab()==='discover'){const n=hidden().length;if(n) html+=chip('Hidden',n+' hidden',false);}
+    if(tab()==='discover'){const n=hidden().length;if(n) html+=chip('Hidden',zh()?'已隐藏 '+n:n+' hidden',false);}
     return html;
   }
   function formatMeasure(cm) {
@@ -89,23 +90,23 @@ const DayStore = (() => {
     return prefs().unit==='in'?(Math.round(cm/2.54*10)/10)+' in':cm+' cm';
   }
   function nav() {
-    return '<nav class="day-nav" aria-label="Main navigation">'+[['discover','/','Discover'],['wardrobe','/wardrobe','Wardrobe'],['days','/days','Days']].map(([id,url,label])=>'<a href="#'+url+'" '+(id===tab()?'aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>';
+    return '<nav class="day-nav" aria-label="'+tr('Main navigation')+'">'+[['discover','/','Discover'],['wardrobe','/wardrobe','Wardrobe'],['days','/days','Days']].map(([id,url,label])=>'<a href="#'+url+'" '+(id===tab()?'aria-current="page"':'')+'>'+tr(label)+'</a>').join('')+'</nav>';
   }
   function detail(p) {
     const why=reasons(p), price=Number.isInteger(p.price_cents)?storeMoney(p.price_cents,p.currency):'';
     const fitting=tab()==='wardrobe', own=W.records().find(x=>x.id===p.id)?.owned;
-    return '<aside class="day-detail glass-panel" aria-label="Piece details"><div class="detail-title"><h2>'+esc(name(p))+'</h2>'+action('close',icon('close'),'Close details')+'</div>'+
-      (p.material || p.color?'<p>'+esc([p.material,p.color].filter(Boolean).join(' · '))+'</p>':'')+
-      (price?'<p>'+esc(price)+'</p>':'')+(getProduct(p.id)?.reference?'<p>Reference piece</p>':'')+
-      (why.length?'<p>'+esc(why.join(' · '))+'</p>':'')+
-      (!fitting?button('try',M.garment(p)==='other'?'Save':'Add to wardrobe','class="glass" data-id="'+esc(p.id)+'"') : !own?button('remove','Remove','class="glass" data-id="'+esc(p.id)+'"'):'')+'</aside>';
+    return '<aside class="day-detail glass-panel" aria-label="'+tr('Piece details')+'"><div class="detail-title"><h2>'+esc(name(p))+'</h2>'+action('close',icon('close'),'Close details')+'</div>'+
+      (p.material || p.color?'<p>'+esc([p.material,p.color].filter(Boolean).map(v=>tr(v)).join(' · '))+'</p>':'')+
+      (price?'<p>'+esc(price)+'</p>':'')+(getProduct(p.id)?.reference?'<p>'+tr('Reference piece')+'</p>':'')+
+      (why.length?'<p>'+esc(why.map(L.reason).join(' · '))+'</p>':'')+
+      (!fitting?button('try',tr(M.garment(p)==='other'?'Save':'Add to wardrobe'),'class="glass" data-id="'+esc(p.id)+'"') : !own?button('remove',tr('Remove'),'class="glass" data-id="'+esc(p.id)+'"'):'')+'</aside>';
   }
   function discover() {
-    const s=scene();if(!s) return '<div class="day-empty glass-panel" role="status">No scenes fit these conditions.</div>';
+    const s=scene();if(!s) return '<div class="day-empty glass-panel" role="status">'+tr('No scenes fit these conditions.')+'</div>';
     const items=pieces(s).filter(p=>!reasons(p,true).length);
-    const ring='<button class="day-ring '+(prefs().usedMap?'':'map-teach')+'" data-do="map" aria-label="Open scene map"><span></span></button>';
-    return '<section class="day-poster" data-scene="'+esc(s.id)+'" aria-label="'+esc(sceneLabel(branchForScene(s.id),s))+'">'+ring+
-      '<aside class="day-rail" aria-label="Scene pieces">'+items.map(p=>'<button class="day-tile glass" data-do="item" data-id="'+esc(p.id)+'" aria-label="View '+esc(name(p))+'" aria-expanded="'+(p.id===itemId)+'"><i aria-hidden="true"></i>'+W.art(p)+'</button>').join('')+'</aside>'+
+    const ring='<button class="day-ring '+(prefs().usedMap?'':'map-teach')+'" data-do="map" aria-label="'+tr('Open scene map')+'"><span></span></button>';
+    return '<section class="day-poster" data-scene="'+esc(s.id)+'" aria-label="'+esc(tr(sceneLabel(branchForScene(s.id),s)))+'">'+ring+
+      '<aside class="day-rail" aria-label="'+tr('Scene pieces')+'">'+items.map(p=>'<button class="day-tile glass" data-do="item" data-id="'+esc(p.id)+'" aria-label="'+(zh()?'查看':'View ')+esc(name(p))+'" aria-expanded="'+(p.id===itemId)+'"><i aria-hidden="true"></i>'+W.art(p)+'</button>').join('')+'</aside>'+
       '<div class="day-arrows">'+action('prev',icon('up'),'Previous scene')+action('next',icon('down'),'Next scene')+'</div></section>';
   }
   function dayChoices(d) {
@@ -122,10 +123,10 @@ const DayStore = (() => {
     const closest=[...filtered].filter(d=>d.date).sort((a,b)=>Math.abs(localDate(a.date)-localDate(M.today()))-Math.abs(localDate(b.date)-localDate(M.today())))[0]?.id;
     const cards=filtered.sort((a,b)=>(a.date || '9999').localeCompare(b.date || '9999')).map(d=>{
       const c=dayChoices(d), date=localDate(d.date);
-      const label=date && !Number.isNaN(+date)?date.toLocaleDateString('en-US',{weekday:'short'})+' '+date.getDate():'Undated';
-      return '<button class="day-card glass '+(d.id===closest?'selected':'')+'" data-do="open-day" data-id="'+esc(d.id)+'"><strong>'+esc(label)+'</strong><span>'+esc([c.Activity || d.title,c.Time].filter(Boolean).join(' · '))+'</span><span class="day-mini">'+dayImages(d)+'</span><span class="day-marks">'+services.filter(k=>c[k] || d.delegated?.[k]).map(k=>'<i class="glass '+(d.delegated?.[k]?'delegated':'')+'">'+k+'</i>').join('')+'</span></button>';
+      const label=date && !Number.isNaN(+date)?(zh()?date.toLocaleDateString('zh-CN',{month:'numeric',day:'numeric',weekday:'short'}):date.toLocaleDateString('en-US',{weekday:'short'})+' '+date.getDate()):tr('Undated');
+      return '<button class="day-card glass '+(d.id===closest?'selected':'')+'" data-do="open-day" data-id="'+esc(d.id)+'"><strong>'+esc(label)+'</strong><span>'+esc([c.Activity?tr(c.Activity):d.title==='Day'?tr('Days'):d.title,c.Time?L.choice('Time',c.Time):''].filter(Boolean).join(' · '))+'</span><span class="day-mini">'+dayImages(d)+'</span><span class="day-marks">'+services.filter(k=>c[k] || d.delegated?.[k]).map(k=>'<i class="glass '+(d.delegated?.[k]?'delegated':'')+'">'+tr(k)+'</i>').join('')+'</span></button>';
     }).join('');
-    return '<section class="day-cards" aria-label="Your days">'+cards+'<button class="day-add-card glass" data-menu="NewDay" aria-label="Add a day">'+icon('plus')+'</button></section>';
+    return '<section class="day-cards" aria-label="'+tr('Your days')+'">'+cards+'<button class="day-add-card glass" data-menu="NewDay" aria-label="'+tr('Add a day')+'">'+icon('plus')+'</button></section>';
   }
   function paint() {
     const p=prefs(), t=tab(), r=route();
@@ -144,10 +145,13 @@ const DayStore = (() => {
     if(!visible.some(s=>s.id===shown)) shown=visible.find(s=>s.id===p.scene || s.id===world.browse?.discover)?.id || visible[0]?.id || '';
     const background=scene() || sceneFor(p.scene) || sceneFor('meeting');
     const topAction=bodyMode?'Done':t==='discover'?'Search':t==='days'?'Account':'Closet';
-    const corner=bodyMode?action('done',icon('check'),'Return to wardrobe'):'<button class="day-corner glass" data-menu="'+topAction+'" aria-label="'+topAction+'">'+icon(t==='discover'?'search':t==='days'?'user':'shirt')+'</button>';
+    const corner=bodyMode?action('done',icon('check'),'Return to wardrobe'):'<button class="day-corner glass" data-menu="'+topAction+'" aria-label="'+tr(topAction)+'">'+icon(t==='discover'?'search':t==='days'?'user':'shirt')+'</button>';
     const existing=document.querySelector('.day-bar'); if(existing) scrollLeft=existing.scrollLeft;
     document.body.classList.add('day-open');
-    document.querySelector('#app').innerHTML='<div class="day-shell" data-tab="'+t+'"><img class="day-backdrop" alt="" draggable="false" src="'+esc(background.image)+'" style="object-position:'+(background.position || [.5,.5]).map(n=>n*100+'%').join(' ')+'"><header class="day-head"><a class="day-logo" href="#/" aria-label="DIGO home">DIGO</a><div class="day-bar" aria-label="'+(bodyMode?'Body measurements':'Conditions')+'">'+bar()+'</div><div class="day-corner-wrap">'+corner+'</div></header><main id="main" class="day-main">'+(t==='discover'?discover():t==='days'?daysPage():W.page(p,facts(),bodyMode,activePart,draft))+(itemId && lookup(itemId)?detail(lookup(itemId)):'')+'</main>'+nav()+'<div id="day-menu-root"></div></div>';
+    document.documentElement.lang=L.get();
+    document.title=tr('DIGO — A life that feels like you');
+    const skip=document.querySelector('.skip');if(skip)skip.textContent=tr('Skip to content');
+    document.querySelector('#app').innerHTML='<div class="day-shell" data-tab="'+t+'"><img class="day-backdrop" alt="" draggable="false" src="'+esc(background.image)+'" style="object-position:'+(background.position || [.5,.5]).map(n=>n*100+'%').join(' ')+'"><header class="day-head"><div class="store-brand"><a class="day-logo" href="#/" aria-label="'+tr('DIGO home')+'">DIGO</a>'+L.selector()+'</div><div class="day-bar" aria-label="'+tr(bodyMode?'Body measurements':'Conditions')+'">'+bar()+'</div><div class="day-corner-wrap">'+corner+'</div></header><main id="main" class="day-main">'+(t==='discover'?discover():t==='days'?daysPage():W.page(p,facts(),bodyMode,activePart,draft))+(itemId && lookup(itemId)?detail(lookup(itemId)):'')+'</main>'+nav()+'<div id="day-menu-root"></div></div>';
     document.querySelector('.day-bar').scrollLeft=scrollLeft;
     if(menu) showPanel(false);
     loadContext();
@@ -171,7 +175,7 @@ const DayStore = (() => {
   }
   function option(k,value,label=value) {
     const on=String(selected()[k] || '')===String(value);
-    return button('choose',esc(label)+(on?' <span aria-hidden="true">✓</span>':''),'data-key="'+esc(k)+'" data-value="'+esc(value)+'" aria-pressed="'+on+'"');
+    return button('choose',esc(k==='Place'?label:L.choice(k,label))+(on?' <span aria-hidden="true">✓</span>':''),'data-key="'+esc(k)+'" data-value="'+esc(value)+'" aria-pressed="'+on+'"');
   }
   function jump(k) {
     const c=prefs().choices,d=activeDay(),s=sceneFor(prefs().scene), handoff=d?.handoff || prefs().handoff || {};
@@ -179,11 +183,11 @@ const DayStore = (() => {
     if(k==='Ride' && !destination)return '';
     if(k==='Ride' && c.Ride==='Ride'){
       const url=new URL('https://m.uber.com/ul/');url.searchParams.set('action','setPickup');url.searchParams.set('pickup','my_location');url.searchParams.set('dropoff[formatted_address]',destination);
-      return '<a href="'+esc(url.href)+'" target="_blank" rel="noopener">Open ride ↗</a>';
+      return '<a href="'+esc(url.href)+'" target="_blank" rel="noopener">'+tr('Open ride ↗')+'</a>';
     }
     if(k==='Ride' && c.Ride){
       const url=new URL('https://www.google.com/maps/dir/');url.search=new URLSearchParams({api:'1',destination,travelmode:({Walk:'walking',Drive:'driving',Transit:'transit'})[c.Ride] || 'driving'});
-      return '<a href="'+esc(url.href)+'" target="_blank" rel="noopener">Directions ↗</a>';
+      return '<a href="'+esc(url.href)+'" target="_blank" rel="noopener">'+tr('Directions ↗')+'</a>';
     }
     if(k==='Reserve' && c.Reserve){
       const details=button('handoff','Booking details');
@@ -197,47 +201,47 @@ const DayStore = (() => {
       if(venue)url.searchParams.set('term',[venue,place].filter(Boolean).join(' '));
       if(time)url.searchParams.set('dateTime',date+'T'+time);else url.searchParams.set('date',date);
       if(count)url.searchParams.set('covers',count);
-      return details+'<a href="'+esc(url.href)+'" target="_blank" rel="noopener">Open booking ↗</a>';
+      return details+'<a href="'+esc(url.href)+'" target="_blank" rel="noopener">'+tr('Open booking ↗')+'</a>';
     }
     return '';
   }
   function panelContent() {
     const k=menu,c=selected(),p=prefs();
-    if(k==='Hidden')return hidden().map(([title,why])=>'<p><b>'+esc(title)+'</b><small>'+esc(why.join(' · '))+'</small></p>').join('');
-    if(k==='Weather')return '<p>'+esc(context.weather?(c.Place || context.places[0]?.name || '')+' · '+(activeDay()?.date || 'Now'):'Weather unavailable')+'</p>';
+    if(k==='Hidden')return hidden().map(([title,why])=>'<p><b>'+esc(tr(title))+'</b><small>'+esc(why.map(L.reason).join(' · '))+'</small></p>').join('');
+    if(k==='Weather')return '<p>'+esc(context.weather?(c.Place || context.places[0]?.name || '')+' · '+(activeDay()?.date || tr('Now')):tr('Weather unavailable'))+'</p>';
     if(k==='Place') {
       const options=tab()==='days'?[...new Set(plans().map(d=>dayChoices(d).Place).filter(Boolean))].map(name=>({name})):context.places.filter(place=>place.minutes<=M.minutes(c.Time));
-      return options.map((v,i)=>option(k,v.name,v.name+(i && Number.isFinite(v.minutes)?' · '+v.minutes+'m':''))).join('') + (contextBusy?'<p>Checking routes…</p>':!options.length?'<p>No verified places.</p>':'')+(options.length>1 && tab()!=='days'?'<p>Estimated one-way '+(c.Ride==='Walk'?'walk':'drive')+'</p>':'')+(tab()==='days'?'':'<small class="day-source"><a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OSM</a></small>');
+      return options.map((v,i)=>option(k,v.name,v.name+(i && Number.isFinite(v.minutes)?' · '+v.minutes+(zh()?' 分钟':'m'):''))).join('') + (contextBusy?'<p>'+tr('Checking routes…')+'</p>':!options.length?'<p>'+tr('No verified places.')+'</p>':'')+(options.length>1 && tab()!=='days'?'<p>'+tr('Estimated one-way '+(c.Ride==='Walk'?'walk':'drive'))+'</p>':'')+(tab()==='days'?'':'<small class="day-source"><a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OSM</a></small>');
     }
-    if(k==='Budget') return '<form data-form="budget">'+input('amount','number','Maximum · USD',c.Budget || '','min="0" max="1000000" step="1" required')+'<button>Apply</button></form>'+(c.Budget?button('clear-budget','Clear'):'');
+    if(k==='Budget') return '<form data-form="budget">'+input('amount','number','Maximum · USD',c.Budget || '','min="0" max="1000000" step="1" required')+'<button>'+tr('Apply')+'</button></form>'+(c.Budget?button('clear-budget','Clear'):'');
     if(choices[k])return choices[k].map(v=>option(k,v)).join('')+(services.includes(k)&&tab()!=='days'?jump(k):'');
-    if(W.fields.includes(k))return '<form data-form="measure">'+input('value','number',k+' · '+(p.unit==='in'?'in':'cm'),formatMeasure(p.measures[k]).split(' ')[0],'min="0.1" step="0.1" max="'+(p.unit==='in'?'137.7':'350')+'" required')+'<button>Apply</button></form>'+button('unit',p.unit==='in'?'Use cm':'Use inches')+(p.measures[k]?button('clear-measure','Clear'):'');
-    if(k==='NewDay')return '<form data-form="day">'+input('date','date','Date',M.today(),'required')+'<button>Add</button></form>';
+    if(W.fields.includes(k))return '<form data-form="measure">'+input('value','number',tr(k)+' · '+(p.unit==='in'?'in':'cm'),formatMeasure(p.measures[k]).split(' ')[0],'min="0.1" step="0.1" max="'+(p.unit==='in'?'137.7':'350')+'" required')+'<button>'+tr('Apply')+'</button></form>'+button('unit',p.unit==='in'?'Use cm':'Use inches')+(p.measures[k]?button('clear-measure','Clear'):'');
+    if(k==='NewDay')return '<form data-form="day">'+input('date','date','Date',M.today(),'required')+'<button>'+tr('Add')+'</button></form>';
     if(k==='Size') {
       const chartItems=['top','bottom'].map(r=>W.current(r,p)).filter(Boolean);
       const sizes=[...new Set(chartItems.flatMap(r=>r.p.availableSizes || r.p.sizeChart?.map(s=>s.size) || []))];
       return (sizes.length?sizes:['XS','S','M','L','XL']).map(v=>button('size',v,'data-value="'+esc(v)+'" aria-pressed="'+(W.sizeFor(p)===v)+'"')).join('');
     }
-    if(k==='Buy')return ['top','bottom'].filter(r=>W.current(r,p) && !(r==='bottom'&&M.garment(W.current('top',p)?.p||{})==='dress')).map(r=>button('buy-one',esc(name(W.current(r,p).p)),'data-row="'+r+'"')).join('') || '<p>No pieces selected.</p>';
+    if(k==='Buy')return ['top','bottom'].filter(r=>W.current(r,p) && !(r==='bottom'&&M.garment(W.current('top',p)?.p||{})==='dress')).map(r=>button('buy-one',esc(name(W.current(r,p).p)),'data-row="'+r+'"')).join('') || '<p>'+tr('No pieces selected.')+'</p>';
     if(k==='Booking'){
       const d=activeDay(),h=d?.handoff || prefs().handoff || {};
-      return '<form data-form="handoff">'+input('venue','text','Venue',h.venue || '', 'maxlength="120"')+input('date','date','Date',d?.date || h.date || M.today())+input('time','time','Time',h.time || '')+input('people','number','Guests',h.people || '', 'min="1" max="99"')+input('url','url','Venue booking URL',h.url || '', 'placeholder="https://…"')+'<button>Save</button></form>';
+      return '<form data-form="handoff">'+input('venue','text','Venue',h.venue || '', 'maxlength="120"')+input('date','date','Date',d?.date || h.date || M.today())+input('time','time','Time',h.time || '')+input('people','number','Guests',h.people || '', 'min="1" max="99"')+input('url','url','Venue booking URL',h.url || '', 'placeholder="https://…"')+'<button>'+tr('Save')+'</button></form>';
     }
     if(k==='Closet')return action('body','Body','Set body measurements')+action('register','Register','Register your own garment')+W.records().map(r=>button('closet-item',esc(name(r.p)),'data-id="'+esc(r.id)+'"')).join('');
-    if(k==='Register')return '<form data-form="own">'+input('name','text','Name','','required maxlength="80"')+'<label>Garment<select name="slot"><option>Top</option><option>Bottom</option><option>Dress</option></select></label><label>Photo<input type="file" accept="image/*" name="photo"></label><button>Save</button></form>';
-    if(k==='Account')return '<a href="#/settings">Account</a>';
-    if(k==='Search')return '<input id="day-search" type="search" placeholder="Search" aria-label="Search scenes and pieces"><div id="day-results">'+results('')+'</div>';
+    if(k==='Register')return '<form data-form="own">'+input('name','text','Name','','required maxlength="80"')+'<label>'+tr('Garment')+'<select name="slot"><option value="Top">'+tr('Top')+'</option><option value="Bottom">'+tr('Bottom')+'</option><option value="Dress">'+tr('Dress')+'</option></select></label><label>'+tr('Photo')+'<input type="file" accept="image/*" name="photo"></label><button>'+tr('Save')+'</button></form>';
+    if(k==='Account')return '<a href="#/settings">'+tr('Account')+'</a>';
+    if(k==='Search')return '<input id="day-search" type="search" placeholder="'+tr('Search')+'" aria-label="'+tr('Search scenes and pieces')+'"><div id="day-results">'+results('')+'</div>';
     return '';
   }
   function results(q) {
-    const matches=text=>text.toLowerCase().includes(q.trim().toLowerCase());
+    const matches=text=>[text,tr(text)].some(label=>label.toLowerCase().includes(q.trim().toLowerCase()));
     const scenes=visibleScenes().filter(s=>matches(sceneLabel(branchForScene(s.id),s)));
-    const items=q.trim()?[...new Map([...visibleScenes().flatMap(pieces),...catalog].map(p=>[p.id,p])).values()].filter(p=>matches(name(p))&&!reasons(p,true).length):[];
-    return scenes.slice(0,12).map(s=>button('result-scene',esc(sceneLabel(branchForScene(s.id),s)),'data-id="'+esc(s.id)+'"')).join('')+items.slice(0,14).map(p=>button('result-item',esc(name(p)),'data-id="'+esc(p.id)+'"')).join('') || '<p>No matches.</p>';
+    const items=q.trim()?[...new Map([...visibleScenes().flatMap(pieces),...catalog].map(p=>[p.id,p])).values()].filter(p=>(matches(name(p)) || matches(M.publicName(p)))&&!reasons(p,true).length):[];
+    return scenes.slice(0,12).map(s=>button('result-scene',esc(tr(sceneLabel(branchForScene(s.id),s))),'data-id="'+esc(s.id)+'"')).join('')+items.slice(0,14).map(p=>button('result-item',esc(name(p)),'data-id="'+esc(p.id)+'"')).join('') || '<p>'+tr('No matches.')+'</p>';
   }
   function showPanel(focus=true) {
     const root=document.querySelector('#day-menu-root');if(!root)return;
-    root.innerHTML=menu?'<section class="day-pop glass-panel" aria-label="'+esc(menu)+'">'+panelContent()+'</section>':'';
+    root.innerHTML=menu?'<section class="day-pop glass-panel" aria-label="'+esc(tr(menu))+'">'+panelContent()+'</section>':'';
     position();
     if(focus&&menu==='Search')root.querySelector('input')?.focus();
   }
@@ -326,7 +330,7 @@ const DayStore = (() => {
     if(recognition){stopVoice();return;}
     const API=window.SpeechRecognition || window.webkitSpeechRecognition;
     if(!API){toast('Use keyboard dictation on this device.');document.querySelector('[name="text"]')?.focus();return;}
-    const voice=new API();recognition=voice;voice.lang=navigator.language;
+    const voice=new API();recognition=voice;voice.lang=L.get();
     voice.onresult=e=>{draft=e.results[0][0].transcript;const node=document.querySelector('[name="text"]');if(node)node.value=draft;};
     voice.onerror=()=>toast('Dictation unavailable. You can type here.');
     voice.onend=()=>{recognition=null;};
@@ -393,7 +397,7 @@ const DayStore = (() => {
     if(paused)row?swap(row,Math.sign(amount)):step(Math.sign(amount));
   },{passive:false});
   document.addEventListener('click',e=>{
-    if(!e.target.closest('.day-shell'))return;
+    if(!e.target.closest('.day-shell') || e.target.closest('.store-lang'))return;
     if(performance.now()<blockClick && e.detail){e.preventDefault();return;}
     const el=e.target.closest('button,a');const a=el?.dataset.do,k=el?.dataset.menu,id=el?.dataset.id;
     if(k){
@@ -485,6 +489,28 @@ const DayStore = (() => {
     if(row&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();swap(row,e.key==='ArrowLeft'?-1:1);document.querySelector('.day-strip.'+row)?.focus();}
     if(tab()==='discover'&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();step(e.key==='ArrowUp'?-1:1);}
   });
+  function changeLanguage() {
+    document.documentElement.lang=L.get();
+    document.title=tr('DIGO — A life that feels like you');
+    const skip=document.querySelector('.skip');
+    if(skip) skip.textContent=tr('Skip to content');
+    if(!document.querySelector('.day-shell')) { renderLegacy(); return; }
+    const fields=[...document.querySelectorAll('.day-pop input,.day-pop select')];
+    const focused=document.activeElement?.matches('[data-store-language]');
+    stopVoice();
+    paint();
+    const replacements=document.querySelectorAll('.day-pop input,.day-pop select');
+    fields.forEach((field,i)=>{
+      const next=replacements[i];
+      if(!next || field.name!==next.name || field.type!==next.type)return;
+      if(field.type==='file')next.replaceWith(field);else next.value=field.value;
+      if(field.id==='day-search')document.querySelector('#day-results').innerHTML=results(field.value);
+    });
+    if(focused)document.querySelector('[data-store-language]')?.focus({preventScroll:true});
+  }
+  function renderLegacy() { if (typeof window.render==='function') window.render(false); }
+  window.addEventListener('digo-language',changeLanguage);
+  document.addEventListener('change',e=>{if(e.target.matches('[data-store-language]'))L.set(e.target.value);});
   document.addEventListener('scroll',position,true);
   window.addEventListener('resize',position);
   return {render,mapChoice,visibleScenes,markMapUsed(){prefs().usedMap=true;save();document.querySelector('.day-ring')?.classList.remove('map-teach');},showItem(id){if(document.querySelector('.day-shell')&&lookup(id)){itemId=id;menu='';paint();return true;}return false;}};

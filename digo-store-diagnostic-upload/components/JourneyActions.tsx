@@ -1,7 +1,9 @@
 "use client";
+import { useStoreCopy } from "@/components/StoreLanguage";
 import { useEffect, useState } from 'react';
 import type { Product } from '@/lib/types';
 export function JourneyActions({ product }: { product: Product }) {
+  const tr = useStoreCopy();
   const [status,setStatus]=useState(''),[scene,setScene]=useState('');
   useEffect(()=>{setScene(new URLSearchParams(location.search).get('scene')||'');},[]);
   function add(edit=false){
@@ -16,5 +18,5 @@ export function JourneyActions({ product }: { product: Product }) {
       if(edit)location.assign('/#/edit/pieces-'+product.id);else setStatus('Saved to your wardrobe on this device.');
     }catch{setStatus('Could not save. Your selection is unchanged. Please retry.');}
   }
-  return <div className="journey-product-actions"><div><button className="button" onClick={()=>add()}>Save to wardrobe</button><button className="button" onClick={()=>add(true)}>Make it mine</button></div><p role="status">{status}</p>{scene&&<a className="text-link" href={'/#/scene/'+encodeURIComponent(scene)}>Back to the original moment →</a>}</div>;
+  return <div className="journey-product-actions"><div><button className="button" onClick={()=>add()}>{tr("Save to wardrobe")}</button><button className="button" onClick={()=>add(true)}>{tr("Make it mine")}</button></div><p role="status">{tr(status)}</p>{scene&&<a className="text-link" href={'/#/scene/'+encodeURIComponent(scene)}>{tr("Back to the original moment →")}</a>}</div>;
 }

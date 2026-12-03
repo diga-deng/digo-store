@@ -15,7 +15,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <head><link rel="stylesheet" href="/platform-palette.css" /></head>
+      <head><link rel="stylesheet" href="/platform-palette.css" /><link rel="stylesheet" href="/store-language.css" /></head>
       <body>
         <CartProvider>
           <Header />

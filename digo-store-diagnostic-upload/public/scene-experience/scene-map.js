@@ -5,6 +5,7 @@
   const root = () => document.querySelector('#overlay-root');
   let hold = null, map = null, hintTimer = 0;
 
+  const tr=StoreLanguage.t;
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const isOpen = () => !!map && map.el.isConnected;
   function currentSceneId() { return document.querySelector('.day-poster')?.dataset.scene || visibleSceneCard(document.querySelector('.moment-feed'))?.dataset.scene || null; }
@@ -31,14 +32,14 @@
     }
     const here = sceneFor(map.sceneId), scope = world.browse?.scope;
     const nodes = discoverBranches.filter(branch => !allowed || branch.scenes.some(([id]) => allowed.has(id))).map(branch => ({kind: 'branch', id: branch.id, title: branch.title, image: sceneFor(branch.cover)?.image,
-      note: branch.scenes.length + ' scenes', current: branchForScene(map.sceneId)?.id === branch.id}));
+      note: StoreLanguage.get()==='zh-CN'?branch.scenes.length+' 个场景':branch.scenes.length+' scenes', current: branchForScene(map.sceneId)?.id === branch.id}));
     if (scope && !allowed) nodes.push({kind: 'all', id: 'all', title: 'All scenes', note: 'Back to everything'});
     return {centre: {kind: 'close', id: map.sceneId, title: here ? sceneLabel(branchForScene(here.id), here) : 'This scene', image: here?.image, note: 'You are here'}, nodes};
   }
   function nodeHtml(node, x, y, centre) {
     const art = node.image ? `<img src="${esc(node.image)}" alt="" draggable="false">` : `<i aria-hidden="true">${icon('grid')}</i>`;
     return `<button class="map-node ${centre ? 'map-centre' : ''} ${node.current ? 'is-current' : ''}" data-map="${node.kind}" data-id="${esc(node.id)}" style="left:${x}px;top:${y}px">
-      <span class="map-art">${art}</span><strong>${esc(node.title)}</strong>${node.note ? `<small>${esc(node.note)}</small>` : ''}</button>`;
+      <span class="map-art">${art}</span><strong>${esc(tr(node.title))}</strong>${node.note ? `<small>${esc(tr(node.note))}</small>` : ''}</button>`;
   }
   function draw(entering) {
     const width = innerWidth, height = innerHeight, {centre, nodes} = levelNodes(), points = ring(nodes.length, width, height);
@@ -50,7 +51,7 @@
     }).join('') : '';
     map.el.innerHTML = `<svg class="map-lines" aria-hidden="true">${points.map(([x, y]) => `<line x1="${width / 2}" y1="${height / 2}" x2="${x}" y2="${y}"/>`).join('')}${arrows}</svg>
       <div class="map-level ${entering || ''}">${nodeHtml(centre, width / 2, height / 2, true)}${nodes.map((node, i) => nodeHtml(node, points[i][0], points[i][1])).join('')}</div>
-      <p class="map-prompt" aria-live="polite">${prompt}</p><button class="map-close" data-map="close" aria-label="Close the scene map">${icon('close')}</button>`;
+      <p class="map-prompt" aria-live="polite">${tr(prompt)}</p><button class="map-close" data-map="close" aria-label="${tr('Close the scene map')}">${icon('close')}</button>`;
     const size = map.el.querySelector('.map-centre .map-art')?.getBoundingClientRect();
     if (size?.width) map.el.style.setProperty('--map-zoom', Math.max(width / size.width, height / size.height).toFixed(2));
     map.hover = null; map.armed = !map.holding; map.origin = map.pointer;
@@ -59,7 +60,7 @@
     if (isOpen() || !sceneId || !sceneFor(sceneId)) return false;
     closeOverlay();
     const el = document.createElement('div');
-    el.className = 'scene-map'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Scene map');
+    el.className = 'scene-map'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', tr('Scene map'));
     root().append(el);
     map = {el, sceneId, branch: null, holding: !!pointer, pointer: pointer || null, hover: null, dwell: 0};
     document.body.classList.add('scene-map-open');
@@ -187,7 +188,7 @@
     if (hintState().used || !document.querySelector('.discover-poster:not(.piece-poster)')) return;
     const reminder = document.createElement('p');
     reminder.className = 'map-reminder'; reminder.setAttribute('role', 'note');
-    reminder.innerHTML = '<i aria-hidden="true"></i><span>Press and hold</span>';
+    reminder.innerHTML = `<i aria-hidden="true"></i><span>${tr('Press and hold')}</span>`;
     document.body.append(reminder);
   }
   function showHint() {
@@ -201,8 +202,8 @@
     coach.innerHTML = `<div class="coach-stage" aria-hidden="true">
         ${[-90, -18, 54, 126, 198].map(angle => `<span class="coach-arrow" style="--angle:${angle}deg"><i></i><i></i><i></i></span>`).join('')}
         <span class="coach-ring"></span><span class="coach-press"></span></div>
-      <h2>Looking for a certain scene?</h2>
-      <ol><li><b>1</b>Press and hold on the circle</li><li><b>2</b>Slide along an arrow to a category</li><li><b>3</b>Let go on a scene</li></ol>`;
+      <h2>${tr('Looking for a certain scene?')}</h2>
+      <ol><li><b>1</b>${tr('Press and hold on the circle')}</li><li><b>2</b>${tr('Slide along an arrow to a category')}</li><li><b>3</b>${tr('Let go on a scene')}</li></ol>`;
     document.body.append(coach);
     setHint({coached: true});
   }
@@ -215,5 +216,8 @@
   addEventListener('hashchange', () => { clearGuide(); scheduleHint(); });
   if (document.readyState === 'complete') scheduleHint(); else addEventListener('load', scheduleHint);
 
+  window.addEventListener('digo-language',()=>{
+    if(isOpen()){map.el.setAttribute('aria-label',tr('Scene map'));draw();}
+  });
   window.DigoSceneMap = {open: () => open(currentSceneId(), null), close, isOpen};
 })();

@@ -1,4 +1,5 @@
 "use client";
+import { useStoreCopy } from "@/components/StoreLanguage";
 import { createContext, ReactNode, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ShoppingBag, Trash2, X } from "lucide-react";
@@ -18,6 +19,7 @@ type CartContextValue = {
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
+  const tr = useStoreCopy();
   const [items, setItems] = useState<CartItem[]>([]);
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
@@ -96,16 +98,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
   return <CartContext.Provider value={value}>
     {children}
     {open && <><div className="overlay" onClick={() => setOpen(false)} />
-      <aside className="cart-drawer" aria-label="Shopping cart">
-        <div className="cart-head cart-row"><strong>Cart</strong><button className="icon-button" aria-label="Close cart" onClick={() => setOpen(false)}><X size={18} /></button></div>
-        <div className="cart-list">{!items.length ? <p className="muted">Your cart is empty.</p> : items.map((item) =>
+      <aside className="cart-drawer" aria-label={tr("Shopping cart")}>
+        <div className="cart-head cart-row"><strong>{tr("Cart")}</strong><button className="icon-button" aria-label={tr("Close cart")} onClick={() => setOpen(false)}><X size={18} /></button></div>
+        <div className="cart-list">{!items.length ? <p className="muted">{tr("Your cart is empty.")}</p> : items.map((item) =>
           <div className="cart-item" key={purchaseKey(item.product.id,item.kind,item.reservationPlan)}>
-            <div className="cart-row"><strong>{item.product.name}</strong><button className="icon-button" onClick={() => removeItem(item.product.id, item.kind, item.reservationPlan)} aria-label={`Remove ${item.product.name}`}><Trash2 size={16} /></button></div>
-            <p className="muted">{purchaseLabel(item.kind,item.reservationPlan)}</p>
-            <div className="cart-row muted"><span>Qty {item.quantity}</span><span>{formatMoney((item.kind === "reservation" ? item.product.reserve_price_cents! : item.product.price_cents) * item.quantity)}</span></div>
+            <div className="cart-row"><strong>{item.product.name}</strong><button className="icon-button" onClick={() => removeItem(item.product.id, item.kind, item.reservationPlan)} aria-label={`${tr("Remove")} ${item.product.name}`}><Trash2 size={16} /></button></div>
+            <p className="muted">{tr(purchaseLabel(item.kind,item.reservationPlan))}</p>
+            <div className="cart-row muted"><span>{tr("Qty")} {item.quantity}</span><span>{formatMoney((item.kind === "reservation" ? item.product.reserve_price_cents! : item.product.price_cents) * item.quantity)}</span></div>
           </div>)}</div>
-        <div className="cart-foot"><div className="cart-row"><strong>Due today</strong><strong>{formatMoney(total)}</strong></div>
-          <Link className="button primary" href="/checkout" onClick={() => setOpen(false)} style={{ marginTop: 14, width: "100%" }}><ShoppingBag size={18} />Review checkout</Link>
+        <div className="cart-foot"><div className="cart-row"><strong>{tr("Due today")}</strong><strong>{formatMoney(total)}</strong></div>
+          <Link className="button primary" href="/checkout" onClick={() => setOpen(false)} style={{ marginTop: 14, width: "100%" }}><ShoppingBag size={18} />{tr("Review checkout")}</Link>
         </div>
       </aside></>}
   </CartContext.Provider>;

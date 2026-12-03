@@ -1,3 +1,4 @@
+import { StoreCopy } from "@/components/StoreLanguage";
 import Link from "next/link";
 import { CompleteCheckout } from "@/components/CompleteCheckout";
 import { getStripe } from "@/lib/stripe";
@@ -46,15 +47,15 @@ export default async function CheckoutSuccessPage({ searchParams }: { searchPara
   }
   return <main className="shell"><section className="panel" style={{ marginTop: 40 }}>
     {paid && saved && fingerprint && <CompleteCheckout fingerprint={fingerprint} receipt={receipt} />}
-    <h1>{paid ? (isTest ? "Test payment completed" : "Payment received") : "Payment not confirmed"}</h1>
-    <p className="muted">{paid ? (saved ? "Your payment and order have been recorded." : "Your payment was received. Your order confirmation is still processing. Please refresh this page shortly; do not pay again.") : "We could not confirm a completed payment. If you just paid, refresh this page before starting another checkout."}</p>
-    {paid && total !== null && <p>Total: {formatMoney(total)}</p>}
-    {paid && isTest && <p>This was a test. No real money was charged.</p>}
-    {paid && saved && reservations.length > 0 && <div className="checkout-explanation"><span className="small-label">{isTest ? "TEST RESERVATION" : "RESERVATION"}</span><h2>{isTest ? "Your test reservation is in the queue." : "You’re in the queue."}</h2>
-      {reservations.map((reservation,index) => <p key={index}>{reservation.plan ? purchaseLabel("reservation",reservation.plan) : "Reservation deposit"} · {reservation.quantity} piece(s) · Product balance: {formatMoney(reservation.balance)}</p>)}
-      <p>Stock and delivery are awaiting confirmation. No queue position or dispatch date is promised. Your balance will not be charged automatically.</p><button className="editorial-button" disabled>Balance payment opens after stock confirmation</button>
-      {isTest && <p>This test does not allocate real inventory or create a procurement order.</p>}</div>}
-    <Link className="button primary" href="/#/wardrobe?tab=purchased">Open wardrobe</Link>{" "}
-    <Link className="button" href="/">Continue shopping</Link>
+    <h1><StoreCopy text={paid ? (isTest ? "Test payment completed" : "Payment received") : "Payment not confirmed"}/></h1>
+    <p className="muted"><StoreCopy text={paid ? (saved ? "Your payment and order have been recorded." : "Your payment was received. Your order confirmation is still processing. Please refresh this page shortly; do not pay again.") : "We could not confirm a completed payment. If you just paid, refresh this page before starting another checkout."}/></p>
+    {paid && total !== null && <p><StoreCopy text={"Total:"}/> {formatMoney(total)}</p>}
+    {paid && isTest && <p><StoreCopy text={"This was a test. No real money was charged."}/></p>}
+    {paid && saved && reservations.length > 0 && <div className="checkout-explanation"><span className="small-label"><StoreCopy text={isTest ? "TEST RESERVATION" : "RESERVATION"}/></span><h2><StoreCopy text={isTest ? "Your test reservation is in the queue." : "You’re in the queue."}/></h2>
+      {reservations.map((reservation,index) => <p key={index}><StoreCopy text={reservation.plan ? purchaseLabel("reservation",reservation.plan) : "Reservation deposit"}/> · {reservation.quantity} <StoreCopy text={"piece(s) · Product balance:"}/> {formatMoney(reservation.balance)}</p>)}
+      <p><StoreCopy text={"Stock and delivery are awaiting confirmation. No queue position or dispatch date is promised. Your balance will not be charged automatically."}/></p><button className="editorial-button" disabled><StoreCopy text={"Balance payment opens after stock confirmation"}/></button>
+      {isTest && <p><StoreCopy text={"This test does not allocate real inventory or create a procurement order."}/></p>}</div>}
+    <Link className="button primary" href="/#/wardrobe?tab=purchased"><StoreCopy text={"Open wardrobe"}/></Link>{" "}
+    <Link className="button" href="/"><StoreCopy text={"Continue shopping"}/></Link>
   </section></main>;
 }

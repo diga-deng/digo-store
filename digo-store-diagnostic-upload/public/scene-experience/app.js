@@ -19,7 +19,7 @@ let state;try{state=JSON.parse(localStorage.getItem('digo-world-v1')||'null')}ca
 let ui={category:'All scenes',filter:'Everything',moment:0,worldFilter:'All worlds',search:'',searchType:'All',shopQuery:'',proposal:null,board:false};let currentScene='amalfi';let lastFocus=null;let heroPaused=false;
 const getScene=id=>[...baseScenes,...(typeof archivedScenes!=='undefined'?archivedScenes:[]),...state.custom].find(s=>s.id===id)||baseScenes[0];const getProduct=id=>products.find(p=>p.id===id);const money=n=>'$'+n.toLocaleString('en-US');
 function persist(){try{localStorage.setItem('digo-world-v1',JSON.stringify(state));return true}catch{toast('Saved for this visit. Device storage is full.');return false}}
-function toast(t){$('#toast').textContent=t;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),3300)}
+function toast(t){$('#toast').textContent=typeof StoreLanguage==='undefined'?t:StoreLanguage.t(t);$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),3300)}
 function navigate(path){closeOverlay();if(location.hash===`#${path}`)render();else location.hash=path}
 function saveScene(id){recordSceneInteraction(id,'save');if(state.saved.includes(id)){state.saved=state.saved.filter(x=>x!==id);toast('Removed from saved inspiration')}else{state.saved.push(id);toast('Saved to My World')}persist();render(false)}
 function draft(id){if(!state.drafts[id]){const s=getScene(id);recordSceneInteraction(id,'edit');state.drafts[id]={title:s.title,items:[...s.items],locked:[],owned:[],mood:'Original',history:[],collection:s.collection,updated:Date.now()};persist()}return state.drafts[id]}

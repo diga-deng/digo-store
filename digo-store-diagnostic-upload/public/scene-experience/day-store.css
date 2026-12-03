@@ -127,3 +127,14 @@ body.day-open { margin:0; overflow:hidden; background:#242422; color:#fff; }
 .day-card .day-mini {align-items:center;}
 .day-source {display:flex;align-items:center;justify-content:center;gap:3px;margin:5px;color:#ffffffce;}
 .day-pop .day-source a {display:inline-flex;width:auto;padding:3px;font-size:10px;}
+.outing-caption {position:absolute;left:var(--edge);bottom:max(88px,13%);max-width:min(500px,calc(100% - 132px));width:max-content;padding:12px 16px;color:#fff;border-radius:15px;background:rgba(13,20,24,.58);backdrop-filter:blur(10px);pointer-events:none;line-height:1.4;}
+.outing-caption h2 {margin:2px 0 5px;color:inherit;font-family:inherit;font-weight:500;font-size:clamp(17px,2.5vw,28px);line-height:1.15;overflow-wrap:anywhere;}
+.outing-caption strong {display:block;font-size:13px;font-weight:600;}
+.outing-caption p {margin:2px 0;font-size:13px;}
+.outing-caption small {display:block;font-size:11px;}
+.outing-caption .outing-links {display:flex;align-items:center;gap:14px;}
+.day-shell .outing-caption :is(button,a) {display:inline-flex;align-items:center;min-height:32px;font-size:12px;text-decoration:underline;text-underline-offset:3px;pointer-events:auto;}
+.outing-caption .outing-credit {margin-top:3px;font-size:10px;color:#ededed;}
+.day-shell .outing-credit a {font-size:inherit;min-height:18px;}
+@media(max-width:640px){.outing-caption {bottom:78px;padding:9px 12px;max-width:calc(100% - 97px);}.outing-caption p {font-size:12px;}}
+@media(max-height:490px){.outing-caption {bottom:54px;max-width:34%;padding:5px 10px;}.outing-caption h2 {font-size:16px;}.outing-caption .outing-credit {margin:0;}}

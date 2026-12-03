@@ -11,18 +11,48 @@ const DigoDays = (() => {
     'architecture-canoas':['Fun',90], 'architecture-glass':['Fun',90], 'architecture-terrace':['Rest',60], 'architecture-courtyard':['Rest',60]
   };
   const company = {date:['Partner'], 'a-corner-to-play':['Family'], dinner:['Friends','Partner','Family'], wedding:['Friends','Partner','Family']};
-  const locations = {amalfi:'Amalfi', 'architecture-canoas':'Rio de Janeiro'};
+  const outings = {
+    gallery:{title:'Spend an hour with art',template:'gallery',visit:60},
+    museum:{title:'Explore a museum',template:'gallery',visit:60},
+    park:{title:'Take a walk in the park',template:'dog',visit:35},
+    waterfront:{title:'Walk along the water',template:'coast',visit:45},
+    market:{title:'Wander through a market',template:'old-town',visit:40},
+    landmark:{title:'Explore a local landmark',template:'architecture-courtyard',visit:45},
+    town:{title:'Explore the town on foot',template:'old-town',visit:30}
+  };
+  function outingScene(place, getTemplate) {
+    const kind=outings[place?.kind];
+    const template=kind && getTemplate(kind.template);
+    if (!template || !place.name || !/^outing-[a-z0-9]+$/.test(place.id) || !Number.isFinite(place.lat) || !Number.isFinite(place.lon)) return null;
+    return {id:place.id,title:place.name,image:template.image,position:template.position,items:template.items,
+      address:place.lat+','+place.lon,outing:place,visit:kind.visit,activity:kind.title};
+  }
+  function variedOutings(scenes) {
+    const groups=new Map();
+    for(const s of scenes){
+      if(!groups.has(s.outing.kind))groups.set(s.outing.kind,[]);
+      groups.get(s.outing.kind).push(s);
+    }
+    const lanes=[...groups.values()].sort((a,b)=>Number(a[0].outing.kind==='town')-Number(b[0].outing.kind==='town'));
+    const result=[];
+    for(let i=0;lanes.some(lane=>i<lane.length);i++)for(const lane of lanes)if(lane[i])result.push(lane[i]);
+    return result;
+  }
   const minutes = v => v === 'Day' ? 1440 : (/^[1246]h$/.test(v) ? Number(v[0]) * 60 : Infinity);
   const today = () => {
     const d = new Date();
     return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
   };
-  function sceneReasons(scene, choices, places) {
-    const length = visits[scene.id]?.[1] || 0;
-    const why = [], city = locations[scene.id] || scene.city;
-    if (choices.Place && city && choices.Place !== city) why.push('Located in ' + city);
-    const travel = places.find(p => p.name === (choices.Place || city))?.minutes || 0;
-    if (travel + length > minutes(choices.Time)) why.push(length + ' min planned visit' + (travel ? ' + ' + travel + ' min travel' : ''));
+  function sceneReasons(scene, choices) {
+    const length = scene.visit ?? visits[scene.id]?.[1] ?? 0;
+    const why = [], trip=scene.outing;
+    if (choices.Time) {
+      if(trip && ![trip.out,trip.back].every(n=>Number.isFinite(n) && n>=0)) why.push('Route unavailable');
+      else {
+        const travel=trip?trip.out+trip.back:0;
+        if (travel+length>minutes(choices.Time)) why.push(length+' min planned visit'+(travel?' + '+travel+' min travel':''));
+      }
+    }
     if (choices.With && company[scene.id] && !company[scene.id].includes(choices.With)) why.push('Planned for ' + company[scene.id].join(' / '));
     if (choices.Budget && Number.isFinite(scene.costUSD) && scene.costUSD > Number(choices.Budget)) why.push('Visit exceeds $' + choices.Budget);
     return why;
@@ -56,6 +86,6 @@ const DigoDays = (() => {
     for (const brand of [p?.brand,'Loro Piana','Arc’teryx',"Arc'teryx",'Ferm Living','Zara Home','Zara'].filter(Boolean)) name = name.replaceAll(brand,'').replaceAll(brand.toUpperCase(),'');
     return name.trim() || 'Piece';
   }
-  return {visits, minutes, today, sceneReasons, pieceReasons, garment, matchingSizes, publicName};
+  return {visits, outings, outingScene, variedOutings, minutes, today, sceneReasons, pieceReasons, garment, matchingSizes, publicName};
 })();
 if (typeof module !== 'undefined') module.exports = DigoDays;

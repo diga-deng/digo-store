@@ -29,6 +29,9 @@ const StoreLanguage = (() => {
     window.addEventListener('storage', e => { if (e.key === key || e.key === null) publish(detect()); });
   }
   const messages = {
+    'Spend an hour with art':'留一小时看展','Explore a museum':'逛一座博物馆','Take a walk in the park':'到公园散步','Walk along the water':'沿着水岸走走','Wander through a market':'去集市逛逛','Explore a local landmark':'探访当地地标','Explore the town on foot':'步行逛街区',
+    'Use my location':'用我的位置','Checking nearby routes…':'正在查找附近路线…','Transit times unavailable':'公交往返时间待确认','Starting area unavailable':'暂未获得出发位置','No confirmed trip fits this time':'暂未找到时间合适的往返路线','Nearby routes unavailable':'附近路线暂时无法核实','Scene idea':'场景灵感','Illustrative photo':'场景示意图','From ':'出发地：',' area':'附近','Current location':'当前位置','Approximate starting area':'估算位置','Ride by car':'乘车','Location unavailable. Using the approximate starting area.':'暂未获取设备位置，将继续使用可用的区域信息。','Route unavailable':'路线待确认',
+
     'Time':'时间','Place':'地点','Activity':'活动','With':'同行','Budget':'预算','Ride':'出行','Reserve':'预订',
     'Discover':'发现','Wardrobe':'衣橱','Days':'日程','Search':'搜索','Account':'账户','Closet':'我的衣物',
     'Weather':'天气','Now':'现在','Clear skies':'晴','Cloud':'多云','Fog':'雾','Rain':'雨','Snow':'雪','Storm':'雷雨',

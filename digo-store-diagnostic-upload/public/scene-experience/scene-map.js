@@ -21,20 +21,22 @@
       return [width / 2 + rx * Math.cos(angle), height / 2 + ry * Math.sin(angle)];
     });
   }
+  const dayShell=()=>!!document.querySelector('.day-shell');
+  const lookup=id=>dayShell()?DayStore.getScene(id):sceneFor(id);
+  const branches=()=>dayShell()?DayStore.mapBranches():discoverBranches;
   function levelNodes() {
-    const allowed = document.querySelector('.day-shell') ? new Set(DayStore.visibleScenes().map(s => s.id)) : null;
-    if (map.branch) {
-      const branch = map.branch;
+    if(map.branch){
+      const branch=map.branch;
       return {
-        centre: {kind: 'back', id: branch.id, title: branch.title, image: sceneFor(branch.cover)?.image, note: 'All categories'},
-        nodes: branch.scenes.map(([id, title]) => ({kind: 'scene', id, title, image: sceneFor(id)?.image, current: id === map.sceneId})).filter(node => node.image && (!allowed || allowed.has(node.id)))
+        centre:{kind:'back',id:branch.id,title:branch.title,image:lookup(branch.cover)?.image,note:'All categories'},
+        nodes:branch.scenes.map(([id,title])=>({kind:'scene',id,title,image:lookup(id)?.image,current:id===map.sceneId})).filter(node=>node.image)
       };
     }
-    const here = sceneFor(map.sceneId), scope = world.browse?.scope;
-    const nodes = discoverBranches.filter(branch => !allowed || branch.scenes.some(([id]) => allowed.has(id))).map(branch => ({kind: 'branch', id: branch.id, title: branch.title, image: sceneFor(branch.cover)?.image,
-      note: StoreLanguage.get()==='zh-CN'?branch.scenes.length+' 个场景':branch.scenes.length+' scenes', current: branchForScene(map.sceneId)?.id === branch.id}));
-    if (scope && !allowed) nodes.push({kind: 'all', id: 'all', title: 'All scenes', note: 'Back to everything'});
-    return {centre: {kind: 'close', id: map.sceneId, title: here ? sceneLabel(branchForScene(here.id), here) : 'This scene', image: here?.image, note: 'You are here'}, nodes};
+    const here=lookup(map.sceneId);
+    const nodes=branches().map(b=>({kind:'branch',id:b.id,title:b.title,image:lookup(b.cover)?.image,
+      note:StoreLanguage.get()==='zh-CN'?b.scenes.length+' 个场景':b.scenes.length+' scenes',current:b.scenes.some(([id])=>id===map.sceneId)}));
+    if(world.browse?.scope && !dayShell())nodes.push({kind:'all',id:'all',title:'All scenes',note:'Back to everything'});
+    return {centre:{kind:'close',id:map.sceneId,title:here?sceneLabel(branchForScene(here.id),here):'This scene',image:here?.image,note:'You are here'},nodes};
   }
   function nodeHtml(node, x, y, centre) {
     const art = node.image ? `<img src="${esc(node.image)}" alt="" draggable="false">` : `<i aria-hidden="true">${icon('grid')}</i>`;
@@ -57,7 +59,7 @@
     map.hover = null; map.armed = !map.holding; map.origin = map.pointer;
   }
   function open(sceneId, pointer) {
-    if (isOpen() || !sceneId || !sceneFor(sceneId)) return false;
+    if (isOpen() || !sceneId || !lookup(sceneId)) return false;
     closeOverlay();
     const el = document.createElement('div');
     el.className = 'scene-map'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', tr('Scene map'));
@@ -78,7 +80,7 @@
     if (el) el.remove();
   }
   function showBranch(id) {
-    map.branch = discoverBranches.find(branch => branch.id === id) || null;
+    map.branch = branches().find(branch => branch.id === id) || null;
     draw('is-arriving');
     if (!map.holding) map.el.querySelector('.map-node.is-current, .map-node:not(.map-centre)')?.focus();
   }

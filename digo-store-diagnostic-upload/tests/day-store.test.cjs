@@ -2,11 +2,20 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('../public/scene-experience/day-model.js');
 
-test('uses each visit length plus known travel time and keeps an exact boundary', () => {
-  const scene={id:'gallery'}, nearby=[{name:'A',minutes:60}];
-  assert.deepEqual(M.sceneReasons(scene,{Place:'A',Time:'2h'},nearby),[]);
-  assert.match(M.sceneReasons(scene,{Place:'A',Time:'1h'},nearby)[0],/60 min travel/);
-  assert.deepEqual(M.sceneReasons(scene,{},[]),[]);
+test('a timed outing includes each leg and the planned visit, including exact fits', () => {
+  const scene={id:'outing-abc',visit:60,outing:{out:23,back:37}};
+  assert.deepEqual(M.sceneReasons(scene,{Time:'2h',Place:'old destination'}),[]);
+  assert.match(M.sceneReasons({...scene,outing:{out:23,back:38}},{Time:'2h'})[0],/61 min travel/);
+  assert.deepEqual(M.sceneReasons({...scene,outing:{out:null,back:2}},{Time:'2h'}),['Route unavailable']);
+  assert.deepEqual(M.sceneReasons({...scene,outing:{out:2,back:undefined}},{Time:'2h'}),['Route unavailable']);
+  assert.deepEqual(M.sceneReasons({id:'gallery'},{Time:'1h',Place:'legacy choice'}),[]);
+});
+test('varies eligible destinations by experience and keeps town walks in the swipe feed',()=>{
+  const place=(kind,i)=>M.outingScene({id:'outing-'+i,name:'A'+i,kind,lat:10,lon:20,out:i,back:i},()=>({image:'cover',items:[]}));
+  const feed=M.variedOutings([place('town',1),place('park',2),place('park',3),place('museum',4)]);
+  assert.deepEqual(feed.map(s=>s.outing.kind),['park','museum','town','park']);
+  assert.equal(feed[1].visit,60);
+  assert.equal(feed[0].address,'10,20');
 });
 test('an activity saved by an older storefront never limits browsing or fitting', () => {
   const choices={Activity:'Work'};

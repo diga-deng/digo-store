@@ -68,6 +68,7 @@ function branchForScene(id) {
   return discoverBranches.find(branch => branch.scenes.some(([sceneId]) => sceneId === id));
 }
 function sceneLabel(branch, scene) {
+  if(scene.outing?.nameZh && StoreLanguage.get()==='zh-CN')return scene.outing.nameZh;
   return branch?.scenes.find(([id]) => id === scene.id)?.[1] || scene.title;
 }
 for (const [id, photoId, description, focusY, items] of discoverPhotographs) {

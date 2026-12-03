@@ -1,0 +1,6 @@
+outing-places.tsv.gz contains a filtered, rounded extract of English Wikivoyage travel listings by Wikivoyage contributors. Each record retains its source article title. The app links to that article, whose history identifies the contributors. Visit durations and activity suggestions are DIGO editorial estimates.
+Listing source: https://github.com/wikivoyage/wikivoyage.github.io/blob/master/wikivoyage-listings-en.csv
+Article source: https://en.wikivoyage.org/wiki/
+Extract redistributed under Creative Commons Attribution-ShareAlike 4.0 International: https://creativecommons.org/licenses/by-sa/4.0/
+Photographs are not part of this extract. The optional filename identifies a separately licensed Wikimedia Commons file.
+Rebuild with python scripts/import-outings.py /path/to/wikivoyage-listings-en.csv

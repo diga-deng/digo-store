@@ -3,7 +3,7 @@ const DayStore = (() => {
   const M=DigoDays, W=DayWardrobe, L=StoreLanguage, tr=L.t;
   const zh=()=>L.get()==="zh-CN";
   Object.assign(symbols,{up:'<path d="m6 14 6-6 6 6"/>',down:'<path d="m6 10 6 6 6-6"/>',mic:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/>'});
-  const conditions=['Time','Place','With','Budget'], services=['Ride','Reserve'];
+  const conditions=['Time','With','Budget'], services=['Ride','Reserve'];
   const choices={Time:['1h','2h','4h','6h','Day'], With:['Solo','Friends','Partner','Family'],Ride:['Walk','Transit','Drive','Ride'],Reserve:['Table','Tickets','Entry']};
   const readPrefs=() => (world.dayStore ||= {choices:{},delegated:{},worn:{},measures:{}});
   const prefs=() => readPrefs();
@@ -19,23 +19,49 @@ const DayStore = (() => {
   const path=()=>route().split('/').filter(Boolean);
   const tab=()=>['days','account','plans'].includes(path()[0])?'days':['wardrobe','world'].includes(path()[0])?'wardrobe':'discover';
   let shown='', menu='', itemId='', dayFilters={}, lastTab='', lastRoute='', bodyMode=false, activePart='', draft='', busy=false;
-  let context={places:[],weather:null}, contextKey='', contextRequest=0, nearbyRequested=false, contextBusy=false;
+  let context={outings:[],origin:null,weather:null,status:'idle'}, contextKey='', contextRequest=0, deviceOrigin=null;
+  let routedScenes=[], locating=false;
   let hold=null, blockClick=0, scrollLeft=0, recognition=null;
   const selected=()=>tab()==='days'?dayFilters:prefs().choices;
   function save() {
     delete prefs().choices.Activity; // Retire the old filter when updating a saved session.
+    delete prefs().choices.Place;
+    delete prefs().placeInfo;
+    const saved=prefs(), destination=getScene(saved.scene)?.outing;
+    if(destination)saved.outing=destination;else delete saved.outing;
     const day=activeDay();
-    if(day) Object.assign(day,{conditions:{...prefs().choices},delegated:{...prefs().delegated},sceneId:prefs().scene || null,worn:{...prefs().worn}});
+    if(day) Object.assign(day,{outing:destination || null,conditions:{...prefs().choices},delegated:{...prefs().delegated},sceneId:prefs().scene || null,worn:{...prefs().worn}});
     writeWorld();
   }
+  function getScene(id) {
+    if(!id)return null;
+    if(!id.startsWith('outing-'))return sceneFor(id);
+    return routedScenes.find(s=>s.id===id) || (prefs().outing?.id===id ? M.outingScene(prefs().outing,sceneFor) : null);
+  }
   function sceneRows() {
+    const c=prefs().choices;
+    if(c.Time && routedScenes.length){
+      const rows=routedScenes.map(s=>({s,why:M.sceneReasons(s,c)}));
+      if(rows.some(x=>!x.why.length))return rows;
+    }
     const frames=discoverFeed().map(({id})=>sceneFor(id)).filter(Boolean);
     const linked=sceneFor(path()[0]==='scene'?path()[1]:prefs().scene);
     if(linked && !frames.some(s=>s.id===linked.id)) frames.unshift(linked);
-    return frames.map(s=>({s,why:M.sceneReasons(s,prefs().choices,context.places)}));
+    return frames.map(s=>({s,why:M.sceneReasons(s,c)}));
   }
   function visibleScenes(){return sceneRows().filter(x=>!x.why.length).map(x=>x.s);}
-  const scene=()=>sceneFor(shown);
+  function mapBranches(){
+    const visible=visibleScenes();
+    if(!visible[0]?.outing)return discoverBranches.map(b=>({...b,scenes:b.scenes.filter(([id])=>visible.some(s=>s.id===id))})).filter(b=>b.scenes.length);
+    const groups=new Map();
+    for(const s of visible){
+      const k=s.outing.kind;
+      if(!groups.has(k))groups.set(k,{id:k,title:s.activity,cover:s.id,scenes:[]});
+      groups.get(k).scenes.push([s.id,sceneLabel(null,s)]);
+    }
+    return [...groups.values()];
+  }
+  const scene=()=>getScene(shown);
   function pieces(s) {
     return [...new Set(s?.items || [])].map(id=>getProduct(id) || productFor(id)).filter(Boolean);
   }
@@ -43,7 +69,6 @@ const DayStore = (() => {
   function reasons(p,budget=false) { return M.pieceReasons(p,{...facts(),owned:W.records().some(r=>r.id===p.id&&r.owned),budget}); }
   function hidden() {
     const result=sceneRows().filter(x=>x.why.length).map(({s,why})=>[sceneLabel(branchForScene(s.id),s),why]);
-    for(const city of context.places) if(city.minutes>M.minutes(prefs().choices.Time)) result.push([city.name,[city.minutes+' min estimated travel']]);
     const used=new Set();
     for(const s of visibleScenes()) for(const p of pieces(s)) if(!used.has(p.id)) {
       used.add(p.id);const why=reasons(p,true);if(why.length) result.push([name(p),why]);
@@ -51,23 +76,39 @@ const DayStore = (() => {
     return result;
   }
   async function loadContext() {
-    const c=prefs().choices, place=context.places.find(p=>p.name===c.Place) || (prefs().placeInfo?.name===c.Place?prefs().placeInfo:null);
-    const date=activeDay()?.date || '', mode=c.Ride || 'Drive';
-    const key=JSON.stringify([date,mode,nearbyRequested,place?.name || '']);
-    if(key===contextKey) return;
-    contextKey=key; const request=++contextRequest;contextBusy=true;
-    const query=new URLSearchParams({date,mode,nearby:nearbyRequested?'1':'0'});
-    if(place){query.set('lat',place.lat);query.set('lon',place.lon);}
+    const c=prefs().choices, date=activeDay()?.date || '', mode=c.Ride || 'Drive', budget=M.minutes(c.Time);
+    const key=JSON.stringify([date,mode,c.Time,deviceOrigin]);
+    if(key===contextKey)return;
+    contextKey=key;
+    const request=++contextRequest;
+    routedScenes=[];context={outings:[],origin:null,weather:context.weather,status:'loading'};
+    const query=new URLSearchParams({date,mode,nearby:Number.isFinite(budget)?'1':'0'});
+    if(Number.isFinite(budget))query.set('window',budget);
+    if(deviceOrigin){query.set('lat',deviceOrigin.lat);query.set('lon',deviceOrigin.lon);}
+    let data;
     try {
       const response=await fetch('/api/day-context?'+query);
-      if(!response.ok) throw Error();
-      const data=await response.json();
-      if(request!==contextRequest) return;
-      context={places:Array.isArray(data.places)?data.places:[],weather:data.weather || null};
-    } catch {if(request===contextRequest) context={places:[],weather:null};}
-    if(request!==contextRequest) return;
-    contextBusy=false;
-    if(document.querySelector('.day-shell') && !document.activeElement?.matches('input,textarea,select') && !hold) paint();
+      if(!response.ok)throw Error();
+      data=await response.json();
+    } catch {data={origin:null,weather:null,status:'unavailable'};}
+    function apply(){
+      if(request!==contextRequest)return;
+      if(document.querySelector('.day-shell') && (hold || window.DigoSceneMap?.isOpen() || document.activeElement?.closest('.day-pop form,.day-description,.day-pop input'))){
+        setTimeout(apply,300);return;
+      }
+      context={origin:data.origin,weather:data.weather,status:data.status};
+      const places=Array.isArray(data.outings)?data.outings:[];
+      routedScenes=M.variedOutings(places.map(p=>M.outingScene(p,sceneFor)).filter(Boolean));
+      if(document.querySelector('.day-shell'))paint();
+    }
+    apply();
+  }
+  function useDeviceOrigin(){
+    if(locating || !navigator.geolocation)return;
+    locating=true;
+    navigator.geolocation.getCurrentPosition(pos=>{
+      locating=false;deviceOrigin={lat:pos.coords.latitude.toFixed(3),lon:pos.coords.longitude.toFixed(3)};contextKey='';paint();
+    },()=>{locating=false;toast('Location unavailable. Using the approximate starting area.');},{timeout:9000,maximumAge:60000});
   }
   function chip(k,label,value,delegate=false) {
     const hint=services.includes(k) && tab()!=='days' && !prefs().didDelegate && !(k==='Ride'&&['Walk','Drive'].includes(value));
@@ -76,8 +117,9 @@ const DayStore = (() => {
   function bar() {
     const p=prefs(), c=selected(), days=tab()==='days';
     if(bodyMode) return W.fields.map(k=>chip(k,k,formatMeasure(p.measures[k]))).join('');
-    const keys=days || p.expanded ? conditions:conditions.slice(0,2);
+    const keys=days || p.expanded ? conditions:conditions.slice(0,1);
     let html=keys.map(k=>chip(k,k,c[k])).join('');
+    if(!days && !p.scene && c.Time)html+=chip('Ride','Ride',c.Ride);
     if(days || p.scene) html+='<i class="day-separator" aria-hidden="true"></i>'+services.map(k=>chip(k,k,c[k],!days && p.delegated[k])).join('');
     if(tab()==='wardrobe') {
       const w=context.weather;
@@ -102,18 +144,38 @@ const DayStore = (() => {
       (why.length?'<p>'+esc(why.map(L.reason).join(' · '))+'</p>':'')+
       (!fitting?button('try',tr(M.garment(p)==='other'?'Save':'Add to wardrobe'),'class="glass" data-id="'+esc(p.id)+'"') : !own?button('remove',tr('Remove'),'class="glass" data-id="'+esc(p.id)+'"'):'')+'</aside>';
   }
+  function outingCaption(s) {
+    const c=prefs().choices;
+    if(!c.Time)return '';
+    const origin=context.origin;
+    const locate=navigator.geolocation && !origin?.device ? '<button data-do="locate" type="button">'+tr('Use my location')+'</button>':'';
+    if(!s.outing){
+      const state=context.status;
+      const message=state==='loading'?'Checking nearby routes…':state==='transit'?'Transit times unavailable':state==='no-origin'?'Starting area unavailable':state==='empty'||state==='ready'?'No confirmed trip fits this time':'Nearby routes unavailable';
+      return '<div class="outing-caption outing-fallback"><strong>'+tr(sceneLabel(branchForScene(s.id),s))+'</strong><p>'+tr('Scene idea')+' · '+tr(message)+'</p>'+locate+'</div>';
+    }
+    const p=s.outing, total=p.out+p.back+s.visit, mode=c.Ride==='Walk'?'Walk':c.Ride==='Ride'?'Ride by car':'Drive';
+    const start=origin?.name, from=origin?.device?tr('Current location'):start?esc(start)+tr(' area'):tr('Approximate starting area');
+    const time=zh()?'预计共 '+total+' 分钟 · '+tr(mode)+'往返 '+(p.out+p.back)+' 分钟 · 停留 '+s.visit+' 分钟':
+      'About '+total+' min · '+(p.out+p.back)+' min round trip by '+(mode==='Walk'?'foot':'car')+' · '+s.visit+' min there';
+    const maps=new URL('https://www.google.com/maps/dir/');
+    maps.search=new URLSearchParams({api:'1',destination:s.address,travelmode:mode==='Walk'?'walking':'driving'});
+    const source=p.article?'<a target="_blank" rel="noopener" href="https://en.wikivoyage.org/wiki/'+encodeURIComponent(p.article)+'">Wikivoyage</a>':'<a target="_blank" rel="noopener" href="https://www.geonames.org/">GeoNames</a>';
+    return '<div class="outing-caption" data-outing="'+esc(s.id)+'"><strong>'+tr(s.activity)+'</strong><h2>'+esc(sceneLabel(null,s))+'</h2><p>'+time+'</p><small>'+tr('From ')+from+'</small><div class="outing-links"><a target="_blank" rel="noopener" href="'+esc(maps.href)+'">'+tr('Directions ↗')+'</a>'+locate+'</div>'+
+      '<small class="outing-credit"><span data-outing-credit>'+tr('Illustrative photo')+'</span> · '+source+' · <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">© OSM</a></small></div>';
+  }
   function discover() {
     const s=scene();if(!s) return '<div class="day-empty glass-panel" role="status">'+tr('No scenes fit these conditions.')+'</div>';
     const items=pieces(s).filter(p=>!reasons(p,true).length);
     const hint=prefs().usedMap?'':'<small class="day-map-hint">'+tr('Hold to choose a scene')+'</small>';
     const ring='<button class="day-ring '+(prefs().usedMap?'':'map-teach')+'" data-do="map" aria-haspopup="dialog" aria-label="'+tr('Open scene map')+'"><span aria-hidden="true"></span>'+hint+'</button>';
-    return '<section class="day-poster" data-scene="'+esc(s.id)+'" aria-label="'+esc(tr(sceneLabel(branchForScene(s.id),s)))+'">'+ring+
+    return '<section class="day-poster" data-scene="'+esc(s.id)+'" aria-label="'+esc(tr(sceneLabel(branchForScene(s.id),s)))+'">'+ring+outingCaption(s)+
       '<aside class="day-rail" aria-label="'+tr('Scene pieces')+'">'+items.map(p=>'<button class="day-tile glass" data-do="item" data-id="'+esc(p.id)+'" aria-label="'+(zh()?'查看':'View ')+esc(name(p))+'" aria-expanded="'+(p.id===itemId)+'"><i aria-hidden="true"></i>'+W.art(p)+'</button>').join('')+'</aside>'+
       '<div class="day-arrows">'+action('prev',icon('up'),'Previous scene')+action('next',icon('down'),'Next scene')+'</div></section>';
   }
   function dayChoices(d) {
     const c=d.conditions || {};
-    return {Time:c.Time || d.duration,Place:c.Place || d.place,With:c.With,Budget:c.Budget || d.budget,Ride:c.Ride,Reserve:c.Reserve};
+    return {Time:c.Time || d.duration,With:c.With,Budget:c.Budget || d.budget,Ride:c.Ride,Reserve:c.Reserve};
   }
   function dayImages(d){
     const worn=d.worn || {};
@@ -126,7 +188,7 @@ const DayStore = (() => {
     const closest=[...filtered].filter(d=>d.date).sort((a,b)=>Math.abs(localDate(a.date)-localDate(M.today()))-Math.abs(localDate(b.date)-localDate(M.today())))[0]?.id;
     const cards=filtered.sort((a,b)=>(a.date || '9999').localeCompare(b.date || '9999')).map(d=>{
       const c=dayChoices(d), date=localDate(d.date);
-      const selectedScene=d.sceneId && sceneFor(d.sceneId);
+      const selectedScene=getScene(d.sceneId) || (d.outing?.id===d.sceneId && M.outingScene(d.outing,sceneFor));
       const title=d.title && d.title!=='Day'?d.title:selectedScene?tr(sceneLabel(branchForScene(selectedScene.id),selectedScene)):tr('Days');
       const label=date && !Number.isNaN(+date)?(zh()?date.toLocaleDateString('zh-CN',{month:'numeric',day:'numeric',weekday:'short'}):date.toLocaleDateString('en-US',{weekday:'short'})+' '+date.getDate()):tr('Undated');
       return '<button class="day-card glass '+(d.id===closest?'selected':'')+'" data-do="open-day" data-id="'+esc(d.id)+'"><strong>'+esc(label)+'</strong><span>'+esc([title,c.Time?L.choice('Time',c.Time):''].filter(Boolean).join(' · '))+'</span><span class="day-mini">'+dayImages(d)+'</span><span class="day-marks">'+services.filter(k=>c[k] || d.delegated?.[k]).map(k=>'<i class="glass '+(d.delegated?.[k]?'delegated':'')+'">'+tr(k)+'</i>').join('')+'</span></button>';
@@ -134,12 +196,13 @@ const DayStore = (() => {
     return '<section class="day-cards" aria-label="'+tr('Your days')+'">'+cards+'<button class="day-add-card glass" data-menu="NewDay" aria-label="'+tr('Add a day')+'">'+icon('plus')+'</button></section>';
   }
   function paint() {
+    loadContext();
     const p=prefs(), t=tab(), r=route();
     if(lastTab!==t || lastRoute!==r) {
       if(lastTab!==t){bodyMode=false;if(t==='days') dayFilters={};}
       stopVoice();menu='';itemId='';scrollLeft=0;
       const [part,id]=path();
-      if(part==='scene'||part==='series') {if(sceneFor(id)){shown=id;p.scene=id;save();}}
+      if(part==='scene'||part==='series') {if(getScene(id)){shown=id;p.scene=id;save();}}
       if(part==='discover' && id) shown=discoverBranches.find(b=>b.id===id)?.scenes[0][0] || shown;
       if(part==='product' && id) itemId=id;
       if(part==='search' || part==='brand' || part==='references') menu='Search';
@@ -147,8 +210,8 @@ const DayStore = (() => {
       lastTab=t;lastRoute=r;
     }
     const visible=visibleScenes();
-    if(!visible.some(s=>s.id===shown)) shown=visible.find(s=>s.id===p.scene || s.id===world.browse?.discover)?.id || visible[0]?.id || '';
-    const background=scene() || sceneFor(p.scene) || sceneFor('meeting');
+    if(!visible.some(s=>s.id===shown)) shown=visible.find(s=>s.id===p.scene)?.id || visible.find(s=>s.id===world.browse?.discover)?.id || visible[0]?.id || '';
+    const background=scene() || getScene(p.scene) || sceneFor('meeting');
     const topAction=bodyMode?'Done':t==='discover'?'Search':t==='days'?'Account':'Closet';
     const corner=bodyMode?action('done',icon('check'),'Return to wardrobe'):'<button class="day-corner glass" data-menu="'+topAction+'" aria-label="'+tr(topAction)+'">'+icon(t==='discover'?'search':t==='days'?'user':'shirt')+'</button>';
     const existing=document.querySelector('.day-bar'); if(existing) scrollLeft=existing.scrollLeft;
@@ -159,7 +222,7 @@ const DayStore = (() => {
     document.querySelector('#app').innerHTML='<div class="day-shell" data-tab="'+t+'"><img class="day-backdrop" alt="" draggable="false" src="'+esc(background.image)+'" style="object-position:'+(background.position || [.5,.5]).map(n=>n*100+'%').join(' ')+'"><header class="day-head"><div class="store-brand"><a class="day-logo" href="#/" aria-label="'+tr('DIGO home')+'">DIGO</a>'+L.selector()+'</div><div class="day-bar" aria-label="'+tr(bodyMode?'Body measurements':'Conditions')+'">'+bar()+'</div><div class="day-corner-wrap">'+corner+'</div></header><main id="main" class="day-main">'+(t==='discover'?discover():t==='days'?daysPage():W.page(p,facts(),bodyMode,activePart,draft))+(itemId && lookup(itemId)?detail(lookup(itemId)):'')+'</main>'+nav()+'<div id="day-menu-root"></div></div>';
     document.querySelector('.day-bar').scrollLeft=scrollLeft;
     if(menu) showPanel(false);
-    loadContext();
+    if(t==='discover' && scene()?.outing)DayOutingPhoto.show(scene().outing);
   }
   function stopVoice() { if(recognition){recognition.stop();recognition=null;} }
   function render() {
@@ -175,16 +238,16 @@ const DayStore = (() => {
     const i=all.findIndex(s=>s.id===shown);
     shown=all[(i+direction+all.length)%all.length].id;
     if(path()[0]==='scene'||path()[0]==='series') {history.replaceState(null,'','#/');lastRoute='/';}
-    if(prefs().scene&&prefs().scene!==shown){prefs().scene=null;prefs().delegated={};for(const k of services) delete prefs().choices[k];}
+    if(prefs().scene&&prefs().scene!==shown){prefs().scene=null;prefs().delegated={};for(const k of services)if(k!=='Ride'||!prefs().choices.Time)delete prefs().choices[k];}
     world.browse={...world.browse,discover:shown};save();menu='';itemId='';paint();
   }
   function option(k,value,label=value) {
     const on=String(selected()[k] || '')===String(value);
-    return button('choose',esc(k==='Place'?label:L.choice(k,label))+(on?' <span aria-hidden="true">✓</span>':''),'data-key="'+esc(k)+'" data-value="'+esc(value)+'" aria-pressed="'+on+'"');
+    return button('choose',esc(L.choice(k,label))+(on?' <span aria-hidden="true">✓</span>':''),'data-key="'+esc(k)+'" data-value="'+esc(value)+'" aria-pressed="'+on+'"');
   }
   function jump(k) {
-    const c=prefs().choices,d=activeDay(),s=sceneFor(prefs().scene), handoff=d?.handoff || prefs().handoff || {};
-    const place=c.Place || s?.city || context.places[0]?.name, destination=handoff.venue || s?.address || d?.address || place;
+    const c=prefs().choices,d=activeDay(),s=getScene(prefs().scene) || scene(), handoff=d?.handoff || prefs().handoff || {};
+    const place=s?.outing?.name || s?.city || context.origin?.name, destination=handoff.venue || s?.address || d?.address || s?.city;
     if(k==='Ride' && !destination)return '';
     if(k==='Ride' && c.Ride==='Ride'){
       const url=new URL('https://m.uber.com/ul/');url.searchParams.set('action','setPickup');url.searchParams.set('pickup','my_location');url.searchParams.set('dropoff[formatted_address]',destination);
@@ -213,11 +276,7 @@ const DayStore = (() => {
   function panelContent() {
     const k=menu,c=selected(),p=prefs();
     if(k==='Hidden')return hidden().map(([title,why])=>'<p><b>'+esc(tr(title))+'</b><small>'+esc(why.map(L.reason).join(' · '))+'</small></p>').join('');
-    if(k==='Weather')return '<p>'+esc(context.weather?(c.Place || context.places[0]?.name || '')+' · '+(activeDay()?.date || tr('Now')):tr('Weather unavailable'))+'</p>';
-    if(k==='Place') {
-      const options=tab()==='days'?[...new Set(plans().map(d=>dayChoices(d).Place).filter(Boolean))].map(name=>({name})):context.places.filter(place=>place.minutes<=M.minutes(c.Time));
-      return options.map((v,i)=>option(k,v.name,v.name+(i && Number.isFinite(v.minutes)?' · '+v.minutes+(zh()?' 分钟':'m'):''))).join('') + (contextBusy?'<p>'+tr('Checking routes…')+'</p>':!options.length?'<p>'+tr('No verified places.')+'</p>':'')+(options.length>1 && tab()!=='days'?'<p>'+tr('Estimated one-way '+(c.Ride==='Walk'?'walk':'drive'))+'</p>':'')+(tab()==='days'?'':'<small class="day-source"><a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OSM</a></small>');
-    }
+    if(k==='Weather')return '<p>'+esc(context.weather?(context.origin?.name || '')+' · '+(activeDay()?.date || tr('Now')):tr('Weather unavailable'))+'</p>';
     if(k==='Budget') return '<form data-form="budget">'+input('amount','number','Maximum · USD',c.Budget || '','min="0" max="1000000" step="1" required')+'<button>'+tr('Apply')+'</button></form>'+(c.Budget?button('clear-budget','Clear'):'');
     if(choices[k])return choices[k].map(v=>option(k,v)).join('')+(services.includes(k)&&tab()!=='days'?jump(k):'');
     if(W.fields.includes(k))return '<form data-form="measure">'+input('value','number',tr(k)+' · '+(p.unit==='in'?'in':'cm'),formatMeasure(p.measures[k]).split(' ')[0],'min="0.1" step="0.1" max="'+(p.unit==='in'?'137.7':'350')+'" required')+'<button>'+tr('Apply')+'</button></form>'+button('unit',p.unit==='in'?'Use cm':'Use inches')+(p.measures[k]?button('clear-measure','Clear'):'');
@@ -240,7 +299,7 @@ const DayStore = (() => {
   }
   function results(q) {
     const matches=text=>[text,tr(text)].some(label=>label.toLowerCase().includes(q.trim().toLowerCase()));
-    const scenes=visibleScenes().filter(s=>matches(sceneLabel(branchForScene(s.id),s)));
+    const scenes=visibleScenes().filter(s=>matches(sceneLabel(branchForScene(s.id),s)) || s.outing && [s.title,s.activity,s.outing.nameZh].filter(Boolean).some(matches));
     const items=q.trim()?[...new Map([...visibleScenes().flatMap(pieces),...catalog].map(p=>[p.id,p])).values()].filter(p=>(matches(name(p)) || matches(M.publicName(p)))&&!reasons(p,true).length):[];
     return scenes.slice(0,12).map(s=>button('result-scene',esc(tr(sceneLabel(branchForScene(s.id),s))),'data-id="'+esc(s.id)+'"')).join('')+items.slice(0,14).map(p=>button('result-item',esc(name(p)),'data-id="'+esc(p.id)+'"')).join('') || '<p>'+tr('No matches.')+'</p>';
   }
@@ -264,7 +323,6 @@ const DayStore = (() => {
   }
   function setMenu(k) {
     itemId='';menu=menu===k?'':k;
-    if(k==='Place' && tab()!=='days')nearbyRequested=true;
     if(W.fields.includes(k))activePart=menu || '';
     paint();
     if(menu==='Search')document.querySelector('#day-search')?.focus();
@@ -274,11 +332,9 @@ const DayStore = (() => {
     const c=selected();if(c[k]===value || value==='')delete c[k];else c[k]=value;
     if(tab()!=='days') {
       const p=prefs();if(conditions.includes(k))p.expanded=true;
-      if(k==='Place')p.placeInfo=context.places.find(x=>x.name===c.Place);
       if(k==='Ride'&&(!c.Ride || ['Walk','Drive'].includes(c.Ride)))delete p.delegated.Ride;
       if(k==='Reserve'&&!c.Reserve)delete p.delegated.Reserve;
-      if(k==='Time' && p.placeInfo && p.placeInfo.minutes>M.minutes(c.Time)) {delete c.Place;delete p.placeInfo;}
-      if(p.scene && !visibleScenes().some(s=>s.id===p.scene)){p.scene=null;p.delegated={};for(const key of services)delete c[key];}
+      if(p.scene && !visibleScenes().some(s=>s.id===p.scene)){p.scene=null;p.delegated={};for(const key of services)if(key!=='Ride'||!c.Time)delete c[key];}
       save();
     }
     menu='';paint();
@@ -320,7 +376,7 @@ const DayStore = (() => {
   }
   function openDay(id) {
     const d=world.plans[id];if(!d)return;
-    const p=prefs();p.day=id;p.handoff={...d.handoff};p.choices=Object.fromEntries(Object.entries(dayChoices(d)).filter(([,v])=>v));p.delegated={...d.delegated};p.worn={...d.worn};p.scene=d.sceneId || null;p.expanded=Object.keys(p.choices).length>0;shown=p.scene || '';writeWorld();
+    const p=prefs();p.day=id;p.outing=d.outing || null;p.handoff={...d.handoff};p.choices=Object.fromEntries(Object.entries(dayChoices(d)).filter(([,v])=>v));p.delegated={...d.delegated};p.worn={...d.worn};p.scene=d.sceneId || null;p.expanded=Object.keys(p.choices).length>0;shown=p.scene || '';writeWorld();
     navigate(p.scene?'/scene/'+p.scene:'/');
   }
   function startBody(){
@@ -413,6 +469,7 @@ const DayStore = (() => {
       else setMenu(k);
       return;
     }
+    if(a==='locate')return useDeviceOrigin();
     if(a==='map'){window.DigoSceneMap?.open();return;}
     if(a==='choose')return choose(el.dataset.key,el.dataset.value);
     if(a==='prev'||a==='next')return step(a==='next'?1:-1);
@@ -461,6 +518,7 @@ const DayStore = (() => {
       const date=String(data.get('date'));
       if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return;
       const id=newId(),p=prefs(),d=J.createPlan(id,'Day');
+      if(!p.scene && scene()?.outing){p.scene=shown;p.outing=scene().outing;}
       Object.assign(d,{date,conditions:{...p.choices},sceneId:p.scene || null,delegated:{...p.delegated},worn:{...p.worn},handoff:{...p.handoff}});
       world.plans[id]=d;p.day=id;save();menu='';dayFilters={};paint();
     } else if(kind==='handoff'){
@@ -521,7 +579,7 @@ const DayStore = (() => {
   document.addEventListener('change',e=>{if(e.target.matches('[data-store-language]'))L.set(e.target.value);});
   document.addEventListener('scroll',position,true);
   window.addEventListener('resize',position);
-  return {render,mapChoice,visibleScenes,markMapUsed(){
+  return {render,mapChoice,visibleScenes,getScene,mapBranches,markMapUsed(){
     clearPending();
     if(prefs().usedMap)return;
     prefs().usedMap=true;save();

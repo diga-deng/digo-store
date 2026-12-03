@@ -35,7 +35,7 @@ function header() {
 }
 function bottomNavigation() {
   const r = route();
-  return `<nav class="life-nav digo-stage-nav" aria-label="Main navigation">${navLink('/', 'Discover', 'sun', r==='/' || r.startsWith('/discover/') || r.startsWith('/scene') || r.startsWith('/series/') || r.startsWith('/edit/') || r.startsWith('/brand/'))}${navLink('/wardrobe','Wardrobe','shirt',r.startsWith('/wardrobe') || ['/world','/recent','/interests'].includes(r), likedPieceCount())}${navLink('/account','Me','user',r.startsWith('/account') || r.startsWith('/plan'))}</nav>`;
+  return `<nav class="life-nav digo-stage-nav" aria-label="Main navigation">${navLink('/', 'Discover', 'sun', r==='/' || r.startsWith('/discover/') || r.startsWith('/scene') || r.startsWith('/series/') || r.startsWith('/edit/') || r.startsWith('/brand/'))}${navLink('/wardrobe','Wardrobe','shirt',r.startsWith('/wardrobe') || ['/world','/recent','/interests'].includes(r), likedPieceCount())}${navLink('/days','Days','calendar',r.startsWith('/account') || r.startsWith('/plan'))}</nav>`;
 }
 symbols.calendar = '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 15h3"/>';
 symbols.share = '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 11 6-4m-6 6 6 4"/>';
@@ -369,13 +369,14 @@ function planPage(id) {
 }
 function accountPage(){return wrap(`${pageHeading('YOUR ACCOUNT','The care continues.','Orders, thoughtful details, and support for the things you keep.')}<div class="account-grid">${[['Orders','Order history and account sync are not connected yet.'],['Care & accessories','Open an owned piece in Wardrobe to keep its care information together.']].map(([title,text])=>`<section><h2>${title}</h2><p>${text}</p><span class="demo-label">Connection pending</span></section>`).join('')}</div><a class="life-btn subtle" href="#/wardrobe">Open your wardrobe ${icon('arrow')}</a><section class="life-section"><h2>Your device, your choices.</h2><p>No account is required to browse, save or prepare a plan. Cross-device sync is not available yet.</p>${btn('Clear browsing history','clear-recent','','','subtle')}</section>`);}
 function render(scroll=true) {
+  if (typeof DayStore !== "undefined" && DayStore.render()) return;
   if (['/style','/taste'].includes(route())) {
     // Old bookmarks now open the series belonging to the last Discover scene.
     history.replaceState(null, '', '#/series/' + encodeURIComponent(feedScene('discover').id));
   }
   const parts=route().split('/').filter(Boolean);let content;
   if(parts[0]==='scene')content=scenePage(parts[1]);else if(parts[0]==='series')content=sceneSeriesPage(parts[1]);else if(parts[0]==='edit')content=editPage(parts[1]);else if(['world','wardrobe','recent','interests'].includes(parts[0])){if(parts[0]==='recent')wardrobeFilter='Recently viewed';if(parts[0]==='interests')wardrobeFilter='Moments';content=wardrobePage();}
-  else if(parts[0]==='brand')content=brandPage(decodeURIComponent(parts[1]||''));else if(parts[0]==='plans')content=plansPage();else if(parts[0]==='plan')content=planPage(parts[1]);else if(parts[0]==='account')content=accountPage();else if(parts[0]==='choose'){content=wrap('<div class="life-empty" role="status">Loading your friend’s question…</div>');loadChoice(parts[1]);}
+  else if(parts[0]==='brand')content=brandPage(decodeURIComponent(parts[1]||''));else if(parts[0]==='plans')content=plansPage();else if(parts[0]==='plan')content=planPage(parts[1]);else if(['settings','account'].includes(parts[0]))content=accountPage();else if(parts[0]==='choose'){content=wrap('<div class="life-empty" role="status">Loading your friend’s question…</div>');loadChoice(parts[1]);}
   else if(parts[0]==='product'){content=discoverPage();if(catalogStatus!=='loading')queueMicrotask(()=>showProduct(parts[1],getProduct(parts[1])?'concept':'catalog',new URLSearchParams(location.search).get('scene')));}
   else if(parts[0]==='references'){content=wrap(`<div class="life-product-grid reference-collection">${referenceProducts.map(referenceCard).join('')}</div>`);} else if(parts[0]==='search'){content=discoverPage();queueMicrotask(()=>searchModal());}else if(parts[0]==='shop'){location.assign('/shop');return;}else content=discoverPage();
   $('#app').innerHTML=content;document.body.classList.remove('feed-mode');document.title='DIGO — A life that feels like you';if(typeof mountJourneyGestures==='function')mountJourneyGestures();if(typeof mountSceneHotspots==='function')mountSceneHotspots();if(scroll)window.scrollTo(0,0);
@@ -386,6 +387,7 @@ function trackProduct(id,type,sceneId) {
   writeWorld();
 }
 function showProduct(id,type='catalog',sceneId=null) {
+  if (typeof DayStore !== 'undefined' && DayStore.showItem(id)) return;
   const p=type==='concept'?getProduct(id):productFor(id);if(!p){const saved=[...world.saved,...world.recent,...Object.values(world.boards).flatMap(b=>b.items)].find(x=>x.id===id&&x.snapshot)?.snapshot;overlay(`${saved?`<div class="unavailable-art">${productArt(saved)}</div><p class="eyebrow">${esc(brandFor(saved))}</p>`:''}<h2>${esc(saved?.name||'This piece is currently unavailable.')}</h2><p>This original selection is unavailable. It has not been replaced. ${saved?'Last saved price: '+storeMoney(saved.price_cents)+'.':''}</p>${sceneId?`<a class="text-btn" href="#/scene/${esc(sceneId)}">Back to the original moment</a>`:''}${btn('Browse alternatives','search','','','subtle')}`,'Product unavailable');return;}id=p.id;
   currentProduct={id,type,sceneId};if(sceneId)remember('/scene/'+sceneId,sceneFor(sceneId)?.title||'Your last moment');trackProduct(id,type,sceneId);
   if(p.reference){showReferenceProduct(p,sceneId);return;}

@@ -110,3 +110,15 @@ export function allow(visitor: string, now = Date.now(), limits = LIMITS) {
   return take("visitor:" + visitor, limits.visitor) && take("everyone", limits.everyone);
 }
 export const resetLimits = () => windows.clear();
+
+export const measurementPrompt = (user: string) => ({
+  system: "Extract only the person's explicitly stated body measurements. Return a JSON object with any of Height, Shoulder (width), Chest (circumference), Waist (circumference), Hip (circumference), Leg (inseam). Convert stated units to centimetres. Omit uncertain, unstated, or ambiguous measurements. No other fields, estimates, or questions.",
+  user
+});
+export function measuredValues(text: string) {
+  const raw = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+  if (!raw || Array.isArray(raw) || typeof raw !== "object") throw Error("Invalid measurements");
+  return Object.fromEntries(["Height","Shoulder","Chest","Waist","Hip","Leg"].filter(key =>
+    typeof raw[key] === "number" && Number.isFinite(raw[key]) && raw[key] > 0 && raw[key] <= 350
+  ).map(key => [key, Math.round(raw[key]*10)/10]));
+}

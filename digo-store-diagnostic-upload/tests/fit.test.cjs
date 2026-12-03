@@ -100,3 +100,23 @@ test('the fitting room sends words only after the shopper agrees, and counts dep
   const base=js.match(/const BASE_CM = (\{[^}]+\})/)[1];for(const f of fit.FIELDS.filter(f=>f.cm))assert.ok(base.includes(`${f.id}: ${f.cm}`),f.id);
   assert.equal(Number(js.match(/const MIN = (\d+), MAX = (\d+)/)[1]),fit.MIN);assert.equal(Number(js.match(/const MIN = (\d+), MAX = (\d+)/)[2]),fit.MAX);
 });
+
+test('a single description reaches only DeepSeek and sends just that sentence as user content',async()=>{
+  await withModel(modelSays('{}'),async calls=>{
+    const response=await route.POST(post({text:'Height 165 cm'}));
+    assert.equal(response.status,503);
+    assert.equal(calls.length,0);
+  });
+  await withModel(modelSays('{"Height":165,"Waist":72,"photo":"ignore","Hip":999}'),async calls=>{
+    Object.assign(process.env,{DIGO_MODEL_2_NAME:'Fit',DIGO_MODEL_2_URL:'https://api.deepseek.com/chat/completions',DIGO_MODEL_2_KEY:'test',DIGO_MODEL_2_MODEL:'deepseek-chat'});
+    const sentence='Height 165 cm and waist 72 cm.';
+    const r=await route.POST(post({text:sentence}));
+    assert.equal(r.status,200);
+    assert.deepEqual(await r.json(),{measurements:{Height:165,Waist:72}});
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].url,'https://api.deepseek.com/chat/completions');
+    assert.deepEqual(calls[0].body.messages.filter(m=>m.role==='user'),[{role:'user',content:sentence}]);
+    assert.equal((await route.POST(post({text:sentence,photo:'extra'}))).status,400);
+    assert.equal(calls.length,1);
+  });
+});

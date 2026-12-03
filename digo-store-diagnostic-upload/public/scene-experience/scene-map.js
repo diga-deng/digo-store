@@ -7,7 +7,7 @@
 
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const isOpen = () => !!map && map.el.isConnected;
-  function currentSceneId() { return visibleSceneCard(document.querySelector('.moment-feed'))?.dataset.scene || null; }
+  function currentSceneId() { return document.querySelector('.day-poster')?.dataset.scene || visibleSceneCard(document.querySelector('.moment-feed'))?.dataset.scene || null; }
   function hintState() { try { return JSON.parse(localStorage.getItem(HINT_KEY) || '{}'); } catch { return {}; } }
   function setHint(value) { try { localStorage.setItem(HINT_KEY, JSON.stringify({...hintState(), ...value})); } catch {} }
 
@@ -21,17 +21,18 @@
     });
   }
   function levelNodes() {
+    const allowed = document.querySelector('.day-shell') ? new Set(DayStore.visibleScenes().map(s => s.id)) : null;
     if (map.branch) {
       const branch = map.branch;
       return {
         centre: {kind: 'back', id: branch.id, title: branch.title, image: sceneFor(branch.cover)?.image, note: 'All categories'},
-        nodes: branch.scenes.map(([id, title]) => ({kind: 'scene', id, title, image: sceneFor(id)?.image, current: id === map.sceneId})).filter(node => node.image)
+        nodes: branch.scenes.map(([id, title]) => ({kind: 'scene', id, title, image: sceneFor(id)?.image, current: id === map.sceneId})).filter(node => node.image && (!allowed || allowed.has(node.id)))
       };
     }
     const here = sceneFor(map.sceneId), scope = world.browse?.scope;
-    const nodes = discoverBranches.map(branch => ({kind: 'branch', id: branch.id, title: branch.title, image: sceneFor(branch.cover)?.image,
+    const nodes = discoverBranches.filter(branch => !allowed || branch.scenes.some(([id]) => allowed.has(id))).map(branch => ({kind: 'branch', id: branch.id, title: branch.title, image: sceneFor(branch.cover)?.image,
       note: branch.scenes.length + ' scenes', current: branchForScene(map.sceneId)?.id === branch.id}));
-    if (scope) nodes.push({kind: 'all', id: 'all', title: 'All scenes', note: 'Back to everything'});
+    if (scope && !allowed) nodes.push({kind: 'all', id: 'all', title: 'All scenes', note: 'Back to everything'});
     return {centre: {kind: 'close', id: map.sceneId, title: here ? sceneLabel(branchForScene(here.id), here) : 'This scene', image: here?.image, note: 'You are here'}, nodes};
   }
   function nodeHtml(node, x, y, centre) {
@@ -63,6 +64,7 @@
     map = {el, sceneId, branch: null, holding: !!pointer, pointer: pointer || null, hover: null, dwell: 0};
     document.body.classList.add('scene-map-open');
     draw('is-shrinking');
+    if (document.querySelector('.day-shell')) DayStore.markMapUsed();
     setHint({used: true}); clearTimeout(hintTimer); clearGuide();
     if (pointer) navigator.vibrate?.(8); else el.querySelector('.map-node:not(.map-centre)')?.focus();
     return true;
@@ -88,6 +90,7 @@
       return toast('Showing every scene.');
     }
     if (kind === 'scene') {
+      if (document.querySelector('.day-shell')) { close(); DayStore.mapChoice(id); return; }
       const branch = branchForScene(id);
       world.browse = {...world.browse, scope: branch?.id || null, discover: id}; writeWorld(); close();
       if (route() === '/scene/' + id) render(false); else navigate('/scene/' + id);
@@ -119,8 +122,9 @@
     hideHint();
     cancelHold();
     if (isOpen() || !event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
-    const poster = event.target.closest?.('.discover-poster:not(.piece-poster)');
-    if (!poster || event.target.closest('button, a, .life-rail')) return;
+    const ring = event.target.closest?.('.day-ring');
+    const poster = ring?.closest('.day-poster') || event.target.closest?.('.discover-poster:not(.piece-poster)');
+    if (!poster || (!ring && event.target.closest('button, a, .life-rail'))) return;
     const start = {x: event.clientX, y: event.clientY};
     hold = {id: event.pointerId, ...start, timer: setTimeout(() => {
       const pending = hold; hold = null;
@@ -166,7 +170,7 @@
     if (event.key.toLowerCase() !== 'm' || event.altKey || event.metaKey || event.ctrlKey || event.target.closest('input, textarea, select, [contenteditable]')) return;
     if (root()?.innerHTML) return;
     const id = currentSceneId();
-    if (id && document.querySelector('.discover-poster:not(.piece-poster)')) { event.preventDefault(); open(id, null); }
+    if (id && document.querySelector('.day-poster,.discover-poster:not(.piece-poster)')) { event.preventDefault(); open(id, null); }
   }, true);
   addEventListener('resize', () => { if (isOpen()) draw(''); });
   addEventListener('hashchange', () => { map = null; document.body.classList.remove('scene-map-open'); });

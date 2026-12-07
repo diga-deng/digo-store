@@ -40,7 +40,7 @@ const StoreLanguage = (() => {
     'Body':'身形','Height':'身高','Shoulder':'肩宽','Chest':'胸围','Waist':'腰围','Hip':'臀围','Leg':'内腿长',
     'Size':'尺码','Buy':'购买','Top':'上衣','Bottom':'下装','Dress':'连衣裙','Tops':'上衣','Bottoms':'下装','Garment':'衣物类型',
     'Body measurements':'身形尺寸','Body form':'身形人台','Your face':'我的头像','Fitting room':'试穿间',
-    'Buy, hold for one piece':'购买整套，长按可购买单件','Return to wardrobe':'返回衣橱','Register':'登记衣物','Register your own garment':'登记自己的衣物',
+    'Buy, hold for one piece':'购买整套，长按可购买单件','Return to wardrobe':'返回试穿间','Register':'登记衣物','Register your own garment':'登记自己的衣物',
     'Set body measurements':'设置身形尺寸','Describe yourself':'描述你的身形','Dictate measurements':'语音输入身形尺寸','Apply description':'应用描述',
     'Photo unavailable':'暂无图片','Photo':'照片','Name':'名称','Piece':'单品','Add':'添加','Save':'保存','Apply':'应用','Remove':'移除','Add to wardrobe':'加入试穿间',
     'Directions ↗':'查看路线 ↗','Open ride ↗':'打开叫车应用 ↗','Open booking ↗':'前往预订 ↗','Booking details':'预订信息','Venue':'场所','Venue booking URL':'场所预订网址','Guests':'人数',
@@ -67,10 +67,17 @@ const StoreLanguage = (() => {
     'Use an HTTPS booking link.':'请填写 HTTPS 预订链接。','Could not open this image.':'无法打开这张图片。','Could not keep this photo on your device.':'无法将头像保存在这台设备上。',
     'Outside the measured size chart':'超出实测尺码范围','Outside tested activities':'不在经测试适用的活动范围内','Hem extends past your inseam in wet weather':'雨雪天气下，裤脚可能拖地',
     'YOUR ACCOUNT':'我的账户','The care continues.':'订单与售后','Orders, thoughtful details, and support for the things you keep.':'查看订单和衣物养护服务。','Orders':'订单','Order history and account sync are not connected yet.':'订单历史和账户同步暂未接通。',
-    'Care & accessories':'养护与配件','Open an owned piece in Wardrobe to keep its care information together.':'在衣橱中打开已有单品，即可查看养护资料。','Connection pending':'暂未接通','Open your wardrobe':'打开衣橱',
+    'Care & accessories':'护养与配件','Open an owned piece in Wardrobe to keep its care information together.':'在衣橱中打开已有单品，即可查看养护资料。','Connection pending':'暂未接通','Open your wardrobe':'打开衣橱',
     'Your device, your choices.':'这台设备上的记录','No account is required to browse, save or prepare a plan. Cross-device sync is not available yet.':'浏览、收藏和安排行程无需账户，记录暂只保存在本机。','Clear browsing history':'清除浏览记录','Skip to content':'跳到正文',
     'Alpine blue':'高山蓝','Arctic silk':'冰灰白','Black':'黑色','Brushed Stainless Steel':'拉丝不锈钢','Burgundy':'酒红色','Buttercream':'奶油黄','Camel':'驼色','Cream':'奶油白','Dark jade':'深玉绿','Elm Green':'榆叶绿','Elm Green / Warm Sand':'榆叶绿／暖沙色','Ice blue':'冰蓝色','Indigo':'靛蓝色','Mirror Polished':'镜面抛光','Mongoose':'灰褐色','Moss':'苔绿色','Natural':'原色','Off-White / Dark Grape':'米白／深葡萄紫','Olive':'橄榄绿','Red paisley':'红色佩斯利花纹','Sage':'鼠尾草绿','Sand':'沙色','Stainless Steel':'不锈钢','Stone grey':'石灰色','Stone red':'石红色','White':'白色','Gray marl':'混灰色','Light beige':'浅米色',
     'Linen blend midi dress':'亚麻混纺中长连衣裙','Textured wool blend cardigan':'肌理羊毛混纺开衫','Wooden chair with backrest':'木质靠背椅','Foldable cordless table lamp':'折叠无线台灯','100% organic cotton':'100% 有机棉','52% linen · 48% viscose':'52% 亚麻 · 48% 粘胶纤维','Marble':'大理石','Brushed stainless steel':'拉丝不锈钢','Hidden':'已隐藏','Booking':'预订信息',
+    'Try on':'试穿','Add to fitting room':'加入试穿间','Me':'我的','Brand name':'品牌名','See all from this brand':'看这个品牌全部','Also in these scenes':'也出现在这些场景','In the fitting room':'已在试穿间','Saved':'已收藏','Save scene':'收藏场景',
+    'Try this look':'试这一身','Added to the fitting room.':'已放进试穿间。','Saved.':'已收藏。','This look is in the fitting room.':'这一身已放进试穿间。','This scene is outside the current conditions.':'这个场景不在当前条件范围内。',
+    'Back to the scene':'回到场景','Brand pieces':'品牌单品','No pieces from this brand yet.':'这个品牌还没有单品。','Dresses':'连衣裙','Home':'家居',
+    'Add a top':'添加上衣','Add a bottom':'添加下装','No tops from this scene or brand yet.':'同场景和同品牌里还没有上衣。','No bottoms from this scene or brand yet.':'同场景和同品牌里还没有下装。',
+    'My wardrobe':'已买的衣橱','No orders yet.':'还没有订单。','Pieces you buy or register appear here.':'买过的和登记过的衣物会出现在这里。','Care and accessories follow the pieces you own.':'有了已买的衣物，这里会列出对应的护养和配件。','Ordering care and accessories is not connected yet.':'护养与配件的下单暂未接通。',
+    'Body and face':'身形和头像','Saved scenes':'收藏的场景','Scenes you save appear here.':'收藏的场景会出现在这里。','Settings':'设置','Language':'语言','Scene':'场景',
+    'Care':'护养','Accessories':'配件','Care notes for this piece are not available yet.':'这件的护养资料还没有。','Accessories for this piece are not available yet.':'这件的配件还没有。','Try it on':'去试穿',
     'DIGO — A life that feels like you':'DIGO · 发现你的生活场景'
   };
   function t(value, locale = get()) {

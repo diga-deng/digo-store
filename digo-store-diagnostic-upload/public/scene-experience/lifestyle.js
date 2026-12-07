@@ -35,7 +35,7 @@ function header() {
 }
 function bottomNavigation() {
   const r = route();
-  return `<nav class="life-nav digo-stage-nav" aria-label="${StoreLanguage.t('Main navigation')}">${navLink('/', 'Discover', 'sun', r==='/' || r.startsWith('/discover/') || r.startsWith('/scene') || r.startsWith('/series/') || r.startsWith('/edit/') || r.startsWith('/brand/'))}${navLink('/wardrobe','Wardrobe','shirt',r.startsWith('/wardrobe') || ['/world','/recent','/interests'].includes(r), likedPieceCount())}${navLink('/days','Days','calendar',r.startsWith('/account') || r.startsWith('/plan'))}</nav>`;
+  return `<nav class="life-nav digo-stage-nav" aria-label="${StoreLanguage.t('Main navigation')}">${navLink('/', 'Discover', 'sun', r==='/' || r.startsWith('/discover/') || r.startsWith('/scene') || r.startsWith('/series/') || r.startsWith('/edit/') || r.startsWith('/brand/'))}${navLink('/wardrobe','Try on','shirt',r.startsWith('/wardrobe') || ['/world','/recent','/interests'].includes(r), likedPieceCount())}${navLink('/me','Me','user',r.startsWith('/account') || r.startsWith('/plan'))}</nav>`;
 }
 symbols.calendar = '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 15h3"/>';
 symbols.share = '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 11 6-4m-6 6 6 4"/>';

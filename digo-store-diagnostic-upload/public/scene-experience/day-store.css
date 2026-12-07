@@ -138,3 +138,43 @@ body.day-open { margin:0; overflow:hidden; background:#242422; color:#fff; }
 .day-shell .outing-credit a {font-size:inherit;min-height:18px;}
 @media(max-width:640px){.outing-caption {bottom:78px;padding:9px 12px;max-width:calc(100% - 97px);}.outing-caption p {font-size:12px;}}
 @media(max-height:490px){.outing-caption {bottom:54px;max-width:34%;padding:5px 10px;}.outing-caption h2 {font-size:16px;}.outing-caption .outing-credit {margin:0;}}
+
+/* Brand grid, the Me page and the pieces that connect them to a scene. */
+.day-brand-slot {flex:none;display:inline-flex;align-items:center;height:32px;padding:0 13px;border:1px dashed #ffffff8c;border-radius:16px;font-size:13px;font-weight:500;color:#ffffffd9;}
+.day-detail .day-brand-slot {height:24px;padding:0 9px;margin:0 0 8px;font-size:11px;border-radius:12px;}
+.day-detail h3,.day-me-block h2 {margin:12px 0 4px;color:#fff;font:600 12px/1.3 "Helvetica Neue",Arial,sans-serif;letter-spacing:0;}
+.day-detail>a.glass {display:flex;align-items:center;min-height:32px;padding:4px 12px;margin-top:7px;border-radius:18px;width:max-content;max-width:100%;}
+.day-detail>button[disabled] {cursor:default;opacity:.9;}
+.day-also {display:flex;flex-wrap:wrap;gap:6px;}
+.day-shell .day-also button {min-height:28px;padding:3px 10px;border-radius:14px;font-size:12px;text-align:left;}
+.day-shell .day-look {flex:none;width:84px;min-height:32px;padding:4px 6px;border-radius:16px;font-size:12px;font-weight:500;line-height:1.15;}
+.day-grid-page,.day-me {position:absolute;inset:max(78px,11dvh) 0 max(78px,11dvh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:6px var(--edge) 18px;}
+.day-grid-page::-webkit-scrollbar,.day-me::-webkit-scrollbar {display:none;}
+.day-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:12px;max-width:760px;margin:0 auto;}
+.day-shell .day-grid .day-tile {width:100%;height:auto;aspect-ratio:.84;padding:6px;}
+.day-shell[data-brand] .day-backdrop,.day-shell[data-tab=me] .day-backdrop {filter:blur(5px);transform:scale(1.025);}
+.day-shell[data-brand]::before {background:linear-gradient(180deg,#151a208a,#18202545 45%,#11161c91);}
+.day-shell[data-brand] .day-detail,.day-shell[data-tab=me] .day-detail {right:var(--edge);max-height:calc(100dvh - 190px);overflow-y:auto;}
+.day-me {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-content:start;max-width:980px;margin:0 auto;}
+.day-shell .day-me-block {border-radius:18px;padding:14px 16px;font-size:13px;min-width:0;}
+.day-me-block h2 {margin-top:0;font-size:14px;}
+.day-me-block p {margin:4px 0 8px;font-size:12px;line-height:1.4;color:#f3f5f6;}
+.day-me-block small {display:block;font-size:11px;opacity:.8;}
+.day-shell .day-me-block>.glass,.day-shell .day-me-actions>a.glass {display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;margin-top:6px;border-radius:16px;font-size:12px;}
+.day-me-block .day-grid {grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;margin:6px 0;}
+.day-shell .day-me-row {display:flex;width:100%;min-height:32px;align-items:center;padding:4px 0;border-bottom:1px solid #ffffff24;font-size:12px;text-align:left;}
+.day-me-actions {display:flex;align-items:center;gap:12px;}
+.day-shell .day-me-actions .day-face {position:static;transform:none;width:44px;height:44px;flex:none;}
+.day-me-setting {display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;}
+.day-shell .day-layer-add {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;display:grid;place-items:center;border-style:dashed;}
+.day-pop .day-grid {grid-template-columns:repeat(3,72px);gap:6px;padding:4px;max-width:none;}
+.day-pop .day-grid .day-tile {padding:4px;min-height:0;justify-content:center;}
+@media (max-width:690px) {
+ .day-grid-page,.day-me {inset:74px 0 78px;}
+ .day-shell .day-look {width:64px;min-height:44px;font-size:11px;}
+ .day-shell .day-also button,.day-shell .day-me-block>.glass,.day-shell .day-me-actions>a.glass,.day-shell .day-me-row,.day-detail>a.glass {min-height:44px;}
+ .day-brand-slot {height:44px;border-radius:22px;font-size:12px;padding:0 9px;}
+ .day-detail .day-brand-slot {height:24px;}
+}
+.day-detail {max-height:calc(100dvh - 190px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;}
+.day-detail::-webkit-scrollbar {display:none;}

@@ -143,11 +143,7 @@ const DayStore = (() => {
       const w=context.weather;
       return w?chip('Weather',w.degrees+'° · '+(zh() && w.condition==='Clear'?'晴':tr(w.condition)),true):'';
     }
-    let html=chip('Time','Time',c.Time);
-    if(p.expanded) html+=chip('With','With',c.With);
-    if(c.Time) html+=chip('Ride','Ride',c.Ride,p.scene && p.delegated.Ride);
-    const n=hidden().length;if(n) html+=chip('Hidden',zh()?'已隐藏 '+n:n+' hidden',false);
-    return html;
+    return ''; // Browsing is unrestricted: no time, distance or company conditions narrow the scenes.
   }
   function formatMeasure(cm) {
     if(!cm) return '';
@@ -183,10 +179,7 @@ const DayStore = (() => {
   function outingCaption(s) {
     const c=prefs().choices, kept=!!savedScene(s.id);
     const keep='<button data-do="keep-scene" data-id="'+esc(s.id)+'" type="button" aria-pressed="'+kept+'">'+tr(kept?'Saved':'Save scene')+'</button>';
-    if(!c.Time){
-      const length=s.visit ?? M.visits[s.id]?.[1];
-      return '<div class="outing-caption outing-fallback"><strong>'+tr(sceneLabel(branchForScene(s.id),s))+'</strong>'+(length?'<p>'+(zh()?'约 '+length+' 分钟':'About '+length+' min')+'</p>':'')+keep+'</div>';
-    }
+    if(!c.Time)return '<div class="outing-caption outing-fallback"><strong>'+tr(sceneLabel(branchForScene(s.id),s))+'</strong>'+keep+'</div>';
     const origin=context.origin;
     const locate=navigator.geolocation && !origin?.device ? '<button data-do="locate" type="button">'+tr('Use my location')+'</button>':'';
     if(!s.outing){
@@ -237,6 +230,8 @@ const DayStore = (() => {
   function paint() {
     loadContext();
     const p=prefs(), t=tab(), r=route();
+    // Conditions saved by an earlier storefront (time, company, ride) no longer limit what can be browsed.
+    if(Object.keys(p.choices).length || Object.keys(p.delegated).length){p.choices={};p.delegated={};p.expanded=false;save();}
     if(lastTab!==t || lastRoute!==r) {
       if(lastTab!==t)bodyMode=false;
       stopVoice();menu='';itemId='';scrollLeft=0;

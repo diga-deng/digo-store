@@ -62,7 +62,7 @@ const DayWardrobe = (() => {
       if (Math.abs(offset) >= list.length) continue;
       neighbors.push(piece(list[(index+offset+list.length)%list.length],offset));
     }
-    return '<div class="day-strip '+which+(item && DigoDays.garment(item.p)==='dress'?' full-length':'')+'" data-row="'+which+'" tabindex="0" role="group" aria-label="'+tr(which==='top'?'Tops':'Bottoms')+'">'+neighbors.join('')+(item?piece(item,0):'')+'</div>';
+    return '<div class="day-strip '+which+(item && DigoDays.garment(item.p)==='dress'?' full-length':'')+'" data-row="'+which+'" tabindex="0" role="group" aria-label="'+tr(which==='top'?'Tops':'Bottoms')+'">'+neighbors.join('')+(item?piece(item,0):'<button type="button" class="day-layer-add glass" data-menu="'+(which==='top'?'AddTop':'AddBottom')+'" aria-label="'+tr(which==='top'?'Add a top':'Add a bottom')+'">'+icon('plus')+'</button>')+'</div>';
   }
   function face() {
     const src=photo();
@@ -88,5 +88,5 @@ const DayWardrobe = (() => {
       (shaping ? '<form class="day-description glass" data-form="describe"><input maxlength="600" name="text" aria-label="'+tr('Describe yourself')+'" placeholder="'+tr('Describe yourself')+'" value="'+esc(draft)+'"><button type="button" data-do="voice" aria-label="'+tr('Dictate measurements')+'">'+icon('mic')+'</button><button aria-label="'+tr('Apply description')+'">'+icon('arrow')+'</button></form>' :
       '<div class="day-buy"><button class="glass selected" data-menu="Size" aria-label="'+tr('Size')+'">'+esc(size || tr('Size'))+'</button><button class="glass" data-menu="Buy" aria-label="'+tr('Buy, hold for one piece')+'">'+tr('Buy')+'</button></div>')+'</section>';
   }
-  return {fields,records,row,current,art,sizeFor,page,upload};
+  return {fields,records,row,current,art,sizeFor,page,upload,faceButton:face};
 })();

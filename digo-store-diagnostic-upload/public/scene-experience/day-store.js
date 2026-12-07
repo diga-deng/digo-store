@@ -3,29 +3,28 @@ const DayStore = (() => {
   const M=DigoDays, W=DayWardrobe, L=StoreLanguage, tr=L.t;
   const zh=()=>L.get()==="zh-CN";
   Object.assign(symbols,{up:'<path d="m6 14 6-6 6 6"/>',down:'<path d="m6 10 6 6 6-6"/>',mic:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/>'});
-  const conditions=['Time','With','Budget'], services=['Ride','Reserve'];
+  const conditions=['Time','With'], services=['Ride'];
   const choices={Time:['1h','2h','4h','6h','Day'], With:['Solo','Friends','Partner','Family'],Ride:['Walk','Transit','Drive','Ride'],Reserve:['Table','Tickets','Entry']};
   const readPrefs=() => (world.dayStore ||= {choices:{},delegated:{},worn:{},measures:{}});
   const prefs=() => readPrefs();
   const activeDay=() => world.plans[prefs().day];
   const facts=() => ({choices:prefs().choices,date:activeDay()?.date || M.today(),size:W.sizeFor(prefs()),measures:prefs().measures,weather:context.weather});
-  const plans=() => Object.values(world.plans).filter(x=>!x.archived);
-  const localDate=date => date ? new Date(date+'T12:00:00') : null;
   const button=(doWhat,label,attrs='')=>'<button type="button" data-do="'+doWhat+'" '+attrs+'>'+(attrs.includes('data-id=') || doWhat==='choose' || label.includes('<')?label:tr(label))+'</button>';
   const action=(name,label,title)=>button(name,label,'aria-label="'+esc(tr(title || name))+'"');
   const input=(name,type,label,value='',extra='')=>'<label>'+esc(label==='Date' && type==='date' && zh()?'日期':tr(label))+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
   const name=p=>world.owned.some(record=>record.id===p.id)?M.publicName(p):L.product(M.publicName(p));
-  const paths=new Set(['','scene','discover','series','wardrobe','days','world','plans','style','taste','product','search','account','references','brand']);
+  const paths=new Set(['','scene','discover','series','wardrobe','me','days','world','plans','style','taste','product','search','account','references','brand']);
   const path=()=>route().split('/').filter(Boolean);
-  const tab=()=>['days','account','plans'].includes(path()[0])?'days':['wardrobe','world'].includes(path()[0])?'wardrobe':'discover';
-  let shown='', menu='', itemId='', dayFilters={}, lastTab='', lastRoute='', bodyMode=false, activePart='', draft='', busy=false;
+  const tab=()=>['me','days','account','plans'].includes(path()[0])?'me':['wardrobe','world'].includes(path()[0])?'wardrobe':'discover';
+  let shown='', menu='', itemId='', brandId='', brandCat='', lastTab='', lastRoute='', bodyMode=false, activePart='', draft='', busy=false;
   let context={outings:[],origin:null,weather:null,status:'idle'}, contextKey='', contextRequest=0, deviceOrigin=null;
   let routedScenes=[], locating=false;
   let hold=null, blockClick=0, scrollLeft=0, recognition=null;
-  const selected=()=>tab()==='days'?dayFilters:prefs().choices;
+  const selected=()=>prefs().choices;
   function save() {
     delete prefs().choices.Activity; // Retire the old filter when updating a saved session.
     delete prefs().choices.Place;
+    delete prefs().choices.Budget; // No chip sets a budget while most pieces have no price.
     delete prefs().placeInfo;
     const saved=prefs(), destination=getScene(saved.scene)?.outing;
     if(destination)saved.outing=destination;else delete saved.outing;
@@ -64,6 +63,24 @@ const DayStore = (() => {
   const scene=()=>getScene(shown);
   function pieces(s) {
     return [...new Set(s?.items || [])].map(id=>getProduct(id) || productFor(id)).filter(Boolean);
+  }
+  // A brand is the second way to browse: every piece of one label as a grid, reached from a piece.
+  const unbranded=new Set(['Brand unverified','Added by you']);
+  const everyPiece=()=>[...new Map([...products,...catalog].map(p=>[p.id,p])).values()];
+  const brandKey=p=>{
+    const b=p?.brand;if(!b || unbranded.has(b))return '';
+    let h=5381;for(const ch of b)h=(h*33^ch.codePointAt(0))>>>0;
+    return 'b'+h.toString(36);
+  };
+  const brandPieces=key=>key?everyPiece().filter(p=>brandKey(p)===key):[];
+  const groups=[['top','Tops'],['bottom','Bottoms'],['dress','Dresses'],['other','Home']];
+  const inRoom=id=>W.records().some(r=>r.id===id);
+  const savedScene=id=>world.saved.find(x=>x.kind==='scene'&&x.id===id);
+  function scenesWith(id){
+    const seen=new Set();
+    return visibleScenes().filter(s=>s.id!==shown&&(s.items||[]).includes(id)).filter(s=>{
+      const label=sceneLabel(branchForScene(s.id),s);if(seen.has(label))return false;seen.add(label);return true;
+    }).slice(0,4);
   }
   function lookup(id) {return W.records().find(x=>x.id===id)?.p || getProduct(id) || productFor(id);}
   function reasons(p,budget=false) { return M.pieceReasons(p,{...facts(),owned:W.records().some(r=>r.id===p.id&&r.owned),budget}); }
@@ -111,21 +128,25 @@ const DayStore = (() => {
     },()=>{locating=false;toast('Location unavailable. Using the approximate starting area.');},{timeout:9000,maximumAge:60000});
   }
   function chip(k,label,value,delegate=false) {
-    const hint=services.includes(k) && tab()!=='days' && !prefs().didDelegate && !(k==='Ride'&&['Walk','Drive'].includes(value));
+    const hint=services.includes(k) && prefs().scene && !prefs().didDelegate && !['Walk','Drive'].includes(value);
     return '<button type="button" data-menu="'+esc(k)+'" aria-expanded="'+(menu===k)+'" class="glass chip '+(delegate?'delegated':value?'selected':'')+(hint?' hold-teach':'')+'">'+esc(tr(label || k))+(value&&label===k?' · '+esc(k==='Budget'?'$'+value:L.choice(k,value)):'')+'</button>';
   }
   function bar() {
-    const p=prefs(), c=selected(), days=tab()==='days';
+    const p=prefs(), c=p.choices, t=tab();
     if(bodyMode) return W.fields.map(k=>chip(k,k,formatMeasure(p.measures[k]))).join('');
-    const keys=days || p.expanded ? conditions:conditions.slice(0,1);
-    let html=keys.map(k=>chip(k,k,c[k])).join('');
-    if(!days && !p.scene && c.Time)html+=chip('Ride','Ride',c.Ride);
-    if(days || p.scene) html+='<i class="day-separator" aria-hidden="true"></i>'+services.map(k=>chip(k,k,c[k],!days && p.delegated[k])).join('');
-    if(tab()==='wardrobe') {
-      const w=context.weather;
-      html+=chip('Weather',w?w.degrees+'° · '+(zh() && w.condition==='Clear'?'晴':tr(w.condition)):'Weather',!!w);
+    if(t==='me') return '';
+    if(brandId){
+      const have=new Set(brandPieces(brandId).map(x=>M.garment(x)));
+      return '<span class="day-brand-slot">'+tr('Brand name')+'</span>'+groups.filter(([g])=>have.has(g)).map(([g,label])=>'<button type="button" data-do="brand-cat" data-value="'+g+'" aria-pressed="'+(brandCat===g)+'" class="glass chip '+(brandCat===g?'selected':'')+'">'+tr(label)+'</button>').join('');
     }
-    if(tab()==='discover'){const n=hidden().length;if(n) html+=chip('Hidden',zh()?'已隐藏 '+n:n+' hidden',false);}
+    if(t==='wardrobe') {
+      const w=context.weather;
+      return w?chip('Weather',w.degrees+'° · '+(zh() && w.condition==='Clear'?'晴':tr(w.condition)),true):'';
+    }
+    let html=chip('Time','Time',c.Time);
+    if(p.expanded) html+=chip('With','With',c.With);
+    if(c.Time) html+=chip('Ride','Ride',c.Ride,p.scene && p.delegated.Ride);
+    const n=hidden().length;if(n) html+=chip('Hidden',zh()?'已隐藏 '+n:n+' hidden',false);
     return html;
   }
   function formatMeasure(cm) {
@@ -133,26 +154,45 @@ const DayStore = (() => {
     return prefs().unit==='in'?(Math.round(cm/2.54*10)/10)+' in':cm+' cm';
   }
   function nav() {
-    return '<nav class="day-nav" aria-label="'+tr('Main navigation')+'">'+[['discover','/','Discover'],['wardrobe','/wardrobe','Wardrobe'],['days','/days','Days']].map(([id,url,label])=>'<a href="#'+url+'" '+(id===tab()?'aria-current="page"':'')+'>'+tr(label)+'</a>').join('')+'</nav>';
+    return '<nav class="day-nav" aria-label="'+tr('Main navigation')+'">'+[['discover','/','Discover'],['wardrobe','/wardrobe','Try on'],['me','/me','Me']].map(([id,url,label])=>'<a href="#'+url+'" '+(id===tab()?'aria-current="page"':'')+'>'+tr(label)+'</a>').join('')+'</nav>';
   }
   function detail(p) {
     const why=reasons(p), price=Number.isInteger(p.price_cents)?storeMoney(p.price_cents,p.currency):'';
-    const fitting=tab()==='wardrobe', own=W.records().find(x=>x.id===p.id)?.owned;
-    return '<aside class="day-detail glass-panel" aria-label="'+tr('Piece details')+'"><div class="detail-title"><h2>'+esc(name(p))+'</h2>'+action('close',icon('close'),'Close details')+'</div>'+
-      (p.material || p.color?'<p>'+esc([p.material,p.color].filter(Boolean).map(v=>tr(v)).join(' · '))+'</p>':'')+
+    const t=tab(), record=W.records().find(x=>x.id===p.id), own=record?.owned, key=brandKey(p), wearable=M.garment(p)!=='other';
+    const facts=[p.material,p.color].filter(v=>v && !/^See the brand/.test(v)).map(v=>tr(v));
+    let html='<aside class="day-detail glass-panel" aria-label="'+tr('Piece details')+'"><div class="detail-title"><h2>'+esc(name(p))+'</h2>'+action('close',icon('close'),'Close details')+'</div>'+
+      (key?'<p class="day-brand-slot">'+tr('Brand name')+'</p>':'')+
+      (facts.length?'<p>'+esc(facts.join(' · '))+'</p>':'')+
       (price?'<p>'+esc(price)+'</p>':'')+(getProduct(p.id)?.reference?'<p>'+tr('Reference piece')+'</p>':'')+
-      (why.length?'<p>'+esc(why.map(L.reason).join(' · '))+'</p>':'')+
-      (!fitting?button('try',tr(M.garment(p)==='other'?'Save':'Add to wardrobe'),'class="glass" data-id="'+esc(p.id)+'"') : !own?button('remove',tr('Remove'),'class="glass" data-id="'+esc(p.id)+'"'):'')+'</aside>';
+      (why.length?'<p>'+esc(why.map(L.reason).join(' · '))+'</p>':'');
+    if(t==='me'){
+      html+='<h3>'+tr('Care')+'</h3><p>'+esc(p.care?tr(p.care):tr('Care notes for this piece are not available yet.'))+'</p>'+
+        '<h3>'+tr('Accessories')+'</h3><p>'+tr('Accessories for this piece are not available yet.')+'</p>'+
+        (wearable?button('wear-owned',tr('Try it on'),'class="glass" data-id="'+esc(p.id)+'"'):'');
+    } else if(t==='wardrobe'){
+      if(!own)html+=button('remove',tr('Remove'),'class="glass" data-id="'+esc(p.id)+'"');
+    } else {
+      html+=record?'<button type="button" class="glass selected" disabled>'+tr(wearable?'In the fitting room':'Saved')+'</button>'
+        :button('try',tr(wearable?'Add to fitting room':'Save'),'class="glass" data-id="'+esc(p.id)+'"');
+      if(key && key!==brandId && brandPieces(key).length>1)html+='<a class="glass" href="#/brand/'+key+'">'+tr('See all from this brand')+'</a>';
+      const also=scenesWith(p.id);
+      if(also.length)html+='<h3>'+tr('Also in these scenes')+'</h3><div class="day-also">'+also.map(s=>button('result-scene',esc(tr(sceneLabel(branchForScene(s.id),s))),'class="glass" data-id="'+esc(s.id)+'"')).join('')+'</div>';
+    }
+    return html+'</aside>';
   }
   function outingCaption(s) {
-    const c=prefs().choices;
-    if(!c.Time)return '';
+    const c=prefs().choices, kept=!!savedScene(s.id);
+    const keep='<button data-do="keep-scene" data-id="'+esc(s.id)+'" type="button" aria-pressed="'+kept+'">'+tr(kept?'Saved':'Save scene')+'</button>';
+    if(!c.Time){
+      const length=s.visit ?? M.visits[s.id]?.[1];
+      return '<div class="outing-caption outing-fallback"><strong>'+tr(sceneLabel(branchForScene(s.id),s))+'</strong>'+(length?'<p>'+(zh()?'约 '+length+' 分钟':'About '+length+' min')+'</p>':'')+keep+'</div>';
+    }
     const origin=context.origin;
     const locate=navigator.geolocation && !origin?.device ? '<button data-do="locate" type="button">'+tr('Use my location')+'</button>':'';
     if(!s.outing){
       const state=context.status;
       const message=state==='loading'?'Checking nearby routes…':state==='transit'?'Transit times unavailable':state==='no-origin'?'Starting area unavailable':state==='empty'||state==='ready'?'No confirmed trip fits this time':'Nearby routes unavailable';
-      return '<div class="outing-caption outing-fallback"><strong>'+tr(sceneLabel(branchForScene(s.id),s))+'</strong><p>'+tr('Scene idea')+' · '+tr(message)+'</p>'+locate+'</div>';
+      return '<div class="outing-caption outing-fallback"><strong>'+tr(sceneLabel(branchForScene(s.id),s))+'</strong><p>'+tr('Scene idea')+' · '+tr(message)+'</p><div class="outing-links">'+keep+locate+'</div></div>';
     }
     const p=s.outing, total=p.out+p.back+s.visit, mode=c.Ride==='Walk'?'Walk':c.Ride==='Ride'?'Ride by car':'Drive';
     const start=origin?.name, from=origin?.device?tr('Current location'):start?esc(start)+tr(' area'):tr('Approximate starting area');
@@ -161,68 +201,66 @@ const DayStore = (() => {
     const maps=new URL('https://www.google.com/maps/dir/');
     maps.search=new URLSearchParams({api:'1',destination:s.address,travelmode:mode==='Walk'?'walking':'driving'});
     const source=p.article?'<a target="_blank" rel="noopener" href="https://en.wikivoyage.org/wiki/'+encodeURIComponent(p.article)+'">Wikivoyage</a>':'<a target="_blank" rel="noopener" href="https://www.geonames.org/">GeoNames</a>';
-    return '<div class="outing-caption" data-outing="'+esc(s.id)+'"><strong>'+tr(s.activity)+'</strong><h2>'+esc(sceneLabel(null,s))+'</h2><p>'+time+'</p><small>'+tr('From ')+from+'</small><div class="outing-links"><a target="_blank" rel="noopener" href="'+esc(maps.href)+'">'+tr('Directions ↗')+'</a>'+locate+'</div>'+
+    return '<div class="outing-caption" data-outing="'+esc(s.id)+'"><strong>'+tr(s.activity)+'</strong><h2>'+esc(sceneLabel(null,s))+'</h2><p>'+time+'</p><small>'+tr('From ')+from+'</small><div class="outing-links"><a target="_blank" rel="noopener" href="'+esc(maps.href)+'">'+tr('Directions ↗')+'</a>'+keep+locate+'</div>'+
       '<small class="outing-credit"><span data-outing-credit>'+tr('Illustrative photo')+'</span> · '+source+' · <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">© OSM</a></small></div>';
   }
   function discover() {
     const s=scene();if(!s) return '<div class="day-empty glass-panel" role="status">'+tr('No scenes fit these conditions.')+'</div>';
     const items=pieces(s).filter(p=>!reasons(p,true).length);
-    const hint=prefs().usedMap?'':'<small class="day-map-hint">'+tr('Hold to choose a scene')+'</small>';
+    const hint=prefs().usedMap?'':'<small class="day-map-hint">'+tr('Choose a scene')+'</small>';
+    const look=items.some(p=>M.garment(p)!=='other'&&!inRoom(p.id))?'<button type="button" class="day-look glass" data-do="try-look">'+tr('Try this look')+'</button>':'';
     const ring='<button class="day-ring '+(prefs().usedMap?'':'map-teach')+'" data-do="map" aria-haspopup="dialog" aria-label="'+tr('Open scene map')+'"><span aria-hidden="true"></span>'+hint+'</button>';
     return '<section class="day-poster" data-scene="'+esc(s.id)+'" aria-label="'+esc(tr(sceneLabel(branchForScene(s.id),s)))+'">'+ring+outingCaption(s)+
-      '<aside class="day-rail" aria-label="'+tr('Scene pieces')+'">'+items.map(p=>'<button class="day-tile glass" data-do="item" data-id="'+esc(p.id)+'" aria-label="'+(zh()?'查看':'View ')+esc(name(p))+'" aria-expanded="'+(p.id===itemId)+'"><i aria-hidden="true"></i>'+W.art(p)+'</button>').join('')+'</aside>'+
+      '<aside class="day-rail" aria-label="'+tr('Scene pieces')+'">'+look+items.map(p=>'<button class="day-tile glass" data-do="item" data-id="'+esc(p.id)+'" aria-label="'+(zh()?'查看':'View ')+esc(name(p))+'" aria-expanded="'+(p.id===itemId)+'"><i aria-hidden="true"></i>'+W.art(p)+'</button>').join('')+'</aside>'+
       '<div class="day-arrows">'+action('prev',icon('up'),'Previous scene')+action('next',icon('down'),'Next scene')+'</div></section>';
   }
-  function dayChoices(d) {
-    const c=d.conditions || {};
-    return {Time:c.Time || d.duration,With:c.With,Budget:c.Budget || d.budget,Ride:c.Ride,Reserve:c.Reserve};
+  function brandPage() {
+    const all=brandPieces(brandId), list=all.filter(p=>!brandCat || M.garment(p)===brandCat);
+    if(!all.length)return '<div class="day-empty glass-panel" role="status">'+tr('No pieces from this brand yet.')+'</div>';
+    return '<section class="day-grid-page" aria-label="'+tr('Brand pieces')+'"><div class="day-grid">'+list.map(p=>'<button class="day-tile glass '+(inRoom(p.id)?'selected':'')+'" data-do="item" data-id="'+esc(p.id)+'" aria-label="'+(zh()?'查看':'View ')+esc(name(p))+'" aria-expanded="'+(p.id===itemId)+'">'+W.art(p)+'</button>').join('')+'</div></section>';
   }
-  function dayImages(d){
-    const worn=d.worn || {};
-    const ids=[worn.top,...(M.garment(lookup(worn.top)||{})==='dress'?[]:[worn.bottom])].filter(Boolean);
-    const items=ids.length?ids.map(lookup):world.versions[d.candidateIds?.[0]]?.items?.map(itemInfo) || [];
-    return items.filter(Boolean).slice(0,2).map(p=>W.art(p)).join('');
-  }
-  function daysPage() {
-    const filtered=plans().filter(d=>Object.entries(dayFilters).every(([k,v])=>!v || String(dayChoices(d)[k] || '')===String(v)));
-    const closest=[...filtered].filter(d=>d.date).sort((a,b)=>Math.abs(localDate(a.date)-localDate(M.today()))-Math.abs(localDate(b.date)-localDate(M.today())))[0]?.id;
-    const cards=filtered.sort((a,b)=>(a.date || '9999').localeCompare(b.date || '9999')).map(d=>{
-      const c=dayChoices(d), date=localDate(d.date);
-      const selectedScene=getScene(d.sceneId) || (d.outing?.id===d.sceneId && M.outingScene(d.outing,sceneFor));
-      const title=d.title && d.title!=='Day'?d.title:selectedScene?tr(sceneLabel(branchForScene(selectedScene.id),selectedScene)):tr('Days');
-      const label=date && !Number.isNaN(+date)?(zh()?date.toLocaleDateString('zh-CN',{month:'numeric',day:'numeric',weekday:'short'}):date.toLocaleDateString('en-US',{weekday:'short'})+' '+date.getDate()):tr('Undated');
-      return '<button class="day-card glass '+(d.id===closest?'selected':'')+'" data-do="open-day" data-id="'+esc(d.id)+'"><strong>'+esc(label)+'</strong><span>'+esc([title,c.Time?L.choice('Time',c.Time):''].filter(Boolean).join(' · '))+'</span><span class="day-mini">'+dayImages(d)+'</span><span class="day-marks">'+services.filter(k=>c[k] || d.delegated?.[k]).map(k=>'<i class="glass '+(d.delegated?.[k]?'delegated':'')+'">'+tr(k)+'</i>').join('')+'</span></button>';
-    }).join('');
-    return '<section class="day-cards" aria-label="'+tr('Your days')+'">'+cards+'<button class="day-add-card glass" data-menu="NewDay" aria-label="'+tr('Add a day')+'">'+icon('plus')+'</button></section>';
+  function mePage() {
+    const records=W.records(), owned=records.filter(r=>r.owned), orders=Object.values(world.orders || {});
+    const scenes=world.saved.filter(x=>x.kind==='scene');
+    const tile=r=>'<button class="day-tile glass" data-do="item" data-id="'+esc(r.id)+'" aria-label="'+(zh()?'查看':'View ')+esc(name(r.p))+'" aria-expanded="'+(r.id===itemId)+'">'+W.art(r.p)+'</button>';
+    const block=(title,body)=>'<section class="day-me-block glass-panel"><h2>'+tr(title)+'</h2>'+body+'</section>';
+    const note=text=>'<p>'+tr(text)+'</p>';
+    return '<section class="day-me" aria-label="'+tr('Me')+'">'+
+      block('Orders',orders.length?'<p>'+(zh()?orders.length+' 笔订单':orders.length+(orders.length===1?' order':' orders'))+'</p>':note('No orders yet.')+'<small>'+tr('Order history and account sync are not connected yet.')+'</small>')+
+      block('My wardrobe',(owned.length?'<div class="day-grid">'+owned.map(tile).join('')+'</div>':note('Pieces you buy or register appear here.'))+button('register','Register','class="glass" data-menu-anchor="Register"'))+
+      block('Care & accessories',owned.length?owned.map(r=>button('item',esc(name(r.p)),'class="day-me-row" data-id="'+esc(r.id)+'"')).join('')+'<small>'+tr('Ordering care and accessories is not connected yet.')+'</small>':note('Care and accessories follow the pieces you own.'))+
+      block('Body and face','<div class="day-me-actions"><a class="glass" href="#/wardrobe/body">'+tr('Set body measurements')+'</a>'+W.faceButton()+'</div>')+
+      block('Saved scenes',scenes.length?'<div class="day-also">'+scenes.map(x=>button('result-scene',esc(tr(x.title || 'Scene')),'class="glass" data-id="'+esc(x.id)+'"')).join('')+'</div>':note('Scenes you save appear here.'))+
+      block('Settings','<div class="day-me-setting"><span>'+tr('Language')+'</span>'+L.selector()+'</div>')+
+      '</section>';
   }
   function paint() {
     loadContext();
     const p=prefs(), t=tab(), r=route();
     if(lastTab!==t || lastRoute!==r) {
-      if(lastTab!==t){bodyMode=false;if(t==='days') dayFilters={};}
+      if(lastTab!==t)bodyMode=false;
       stopVoice();menu='';itemId='';scrollLeft=0;
       const [part,id]=path();
       if(part==='scene'||part==='series') {if(getScene(id)){shown=id;p.scene=id;save();}}
       if(part==='discover' && id) shown=discoverBranches.find(b=>b.id===id)?.scenes[0][0] || shown;
       if(part==='product' && id) itemId=id;
-      if(part==='search' || part==='brand' || part==='references') menu='Search';
+      brandId=part==='brand' && /^b[a-z0-9]+$/.test(id || '')?id:'';if(!brandId || !brandPieces(brandId).some(p=>M.garment(p)===brandCat))brandCat='';
       if(t==='wardrobe' && id==='body') bodyMode=true;
       lastTab=t;lastRoute=r;
     }
     const visible=visibleScenes();
     if(!visible.some(s=>s.id===shown)) shown=visible.find(s=>s.id===p.scene)?.id || visible.find(s=>s.id===world.browse?.discover)?.id || visible[0]?.id || '';
     const background=scene() || getScene(p.scene) || sceneFor('meeting');
-    const topAction=bodyMode?'Done':t==='discover'?'Search':t==='days'?'Account':'Closet';
-    const corner=bodyMode?action('done',icon('check'),'Return to wardrobe'):'<button class="day-corner glass" data-menu="'+topAction+'" aria-label="'+tr(topAction)+'">'+icon(t==='discover'?'search':t==='days'?'user':'shirt')+'</button>';
+    const corner=bodyMode?action('done',icon('check'),'Return to wardrobe'):brandId?action('back',icon('close'),'Back to the scene'):t==='wardrobe'?'<button class="day-corner glass" data-menu="Closet" aria-label="'+tr('Closet')+'">'+icon('shirt')+'</button>':'';
     const existing=document.querySelector('.day-bar'); if(existing) scrollLeft=existing.scrollLeft;
     document.body.classList.add('day-open');
     document.documentElement.lang=L.get();
     document.title=tr('DIGO — A life that feels like you');
     const skip=document.querySelector('.skip');if(skip)skip.textContent=tr('Skip to content');
-    document.querySelector('#app').innerHTML='<div class="day-shell" data-tab="'+t+'"><img class="day-backdrop" alt="" draggable="false" src="'+esc(background.image)+'" style="object-position:'+(background.position || [.5,.5]).map(n=>n*100+'%').join(' ')+'"><header class="day-head"><div class="store-brand"><a class="day-logo" href="#/" aria-label="'+tr('DIGO home')+'">DIGO</a>'+L.selector()+'</div><div class="day-bar" aria-label="'+tr(bodyMode?'Body measurements':'Conditions')+'">'+bar()+'</div><div class="day-corner-wrap">'+corner+'</div></header><main id="main" class="day-main">'+(t==='discover'?discover():t==='days'?daysPage():W.page(p,facts(),bodyMode,activePart,draft))+(itemId && lookup(itemId)?detail(lookup(itemId)):'')+'</main>'+nav()+'<div id="day-menu-root"></div></div>';
+    document.querySelector('#app').innerHTML='<div class="day-shell" data-tab="'+t+'"'+(brandId?' data-brand':'')+'><img class="day-backdrop" alt="" draggable="false" src="'+esc(background.image)+'" style="object-position:'+(background.position || [.5,.5]).map(n=>n*100+'%').join(' ')+'"><header class="day-head"><div class="store-brand"><a class="day-logo" href="#/" aria-label="'+tr('DIGO home')+'">DIGO</a></div><div class="day-bar" aria-label="'+tr(bodyMode?'Body measurements':'Conditions')+'">'+bar()+'</div><div class="day-corner-wrap">'+corner+'</div></header><main id="main" class="day-main">'+(brandId?brandPage():t==='discover'?discover():t==='me'?mePage():W.page(p,facts(),bodyMode,activePart,draft))+(itemId && lookup(itemId)?detail(lookup(itemId)):'')+'</main>'+nav()+'<div id="day-menu-root"></div></div>';
     document.querySelector('.day-bar').scrollLeft=scrollLeft;
     if(menu) showPanel(false);
-    if(t==='discover' && scene()?.outing)DayOutingPhoto.show(scene().outing);
+    if(t==='discover' && !brandId && scene()?.outing)DayOutingPhoto.show(scene().outing);
   }
   function stopVoice() { if(recognition){recognition.stop();recognition=null;} }
   function render() {
@@ -277,10 +315,13 @@ const DayStore = (() => {
     const k=menu,c=selected(),p=prefs();
     if(k==='Hidden')return hidden().map(([title,why])=>'<p><b>'+esc(tr(title))+'</b><small>'+esc(why.map(L.reason).join(' · '))+'</small></p>').join('');
     if(k==='Weather')return '<p>'+esc(context.weather?(context.origin?.name || '')+' · '+(activeDay()?.date || tr('Now')):tr('Weather unavailable'))+'</p>';
-    if(k==='Budget') return '<form data-form="budget">'+input('amount','number','Maximum · USD',c.Budget || '','min="0" max="1000000" step="1" required')+'<button>'+tr('Apply')+'</button></form>'+(c.Budget?button('clear-budget','Clear'):'');
-    if(choices[k])return choices[k].map(v=>option(k,v)).join('')+(services.includes(k)&&tab()!=='days'?jump(k):'');
+    if(choices[k])return choices[k].map(v=>option(k,v)).join('')+(services.includes(k)?jump(k):'');
+    if(k==='AddTop' || k==='AddBottom'){
+      const list=layerChoices(k==='AddTop'?'top':'bottom');
+      return list.length?'<div class="day-grid">'+list.map(x=>'<button class="day-tile glass" data-do="layer-pick" data-id="'+esc(x.id)+'" aria-label="'+esc(name(x))+'">'+W.art(x)+'</button>').join('')+'</div>'
+        :'<p>'+tr(k==='AddTop'?'No tops from this scene or brand yet.':'No bottoms from this scene or brand yet.')+'</p>';
+    }
     if(W.fields.includes(k))return '<form data-form="measure">'+input('value','number',tr(k)+' · '+(p.unit==='in'?'in':'cm'),formatMeasure(p.measures[k]).split(' ')[0],'min="0.1" step="0.1" max="'+(p.unit==='in'?'137.7':'350')+'" required')+'<button>'+tr('Apply')+'</button></form>'+button('unit',p.unit==='in'?'Use cm':'Use inches')+(p.measures[k]?button('clear-measure','Clear'):'');
-    if(k==='NewDay')return '<form data-form="day">'+input('date','date','Date',M.today(),'required')+'<button>'+tr('Add')+'</button></form>';
     if(k==='Size') {
       const chartItems=['top','bottom'].map(r=>W.current(r,p)).filter(Boolean);
       const sizes=[...new Set(chartItems.flatMap(r=>r.p.availableSizes || r.p.sizeChart?.map(s=>s.size) || []))];
@@ -293,26 +334,24 @@ const DayStore = (() => {
     }
     if(k==='Closet')return action('body','Body','Set body measurements')+action('register','Register','Register your own garment')+W.records().map(r=>button('closet-item',esc(name(r.p)),'data-id="'+esc(r.id)+'"')).join('');
     if(k==='Register')return '<form data-form="own">'+input('name','text','Name','','required maxlength="80"')+'<label>'+tr('Garment')+'<select name="slot"><option value="Top">'+tr('Top')+'</option><option value="Bottom">'+tr('Bottom')+'</option><option value="Dress">'+tr('Dress')+'</option></select></label><label>'+tr('Photo')+'<input type="file" accept="image/*" name="photo"></label><button>'+tr('Save')+'</button></form>';
-    if(k==='Account')return '<a href="#/settings">'+tr('Account')+'</a>';
-    if(k==='Search')return '<input id="day-search" type="search" placeholder="'+tr('Search')+'" aria-label="'+tr('Search scenes and pieces')+'"><div id="day-results">'+results('')+'</div>';
     return '';
   }
-  function results(q) {
-    const matches=text=>[text,tr(text)].some(label=>label.toLowerCase().includes(q.trim().toLowerCase()));
-    const scenes=visibleScenes().filter(s=>matches(sceneLabel(branchForScene(s.id),s)) || s.outing && [s.title,s.activity,s.outing.nameZh].filter(Boolean).some(matches));
-    const items=q.trim()?[...new Map([...visibleScenes().flatMap(pieces),...catalog].map(p=>[p.id,p])).values()].filter(p=>(matches(name(p)) || matches(M.publicName(p)))&&!reasons(p,true).length):[];
-    return scenes.slice(0,12).map(s=>button('result-scene',esc(tr(sceneLabel(branchForScene(s.id),s))),'data-id="'+esc(s.id)+'"')).join('')+items.slice(0,14).map(p=>button('result-item',esc(name(p)),'data-id="'+esc(p.id)+'"')).join('') || '<p>'+tr('No matches.')+'</p>';
+  // An empty layer offers pieces from the scene being dressed for and from the labels already on the body.
+  function layerChoices(which){
+    const p=prefs(), s=getScene(p.scene) || scene(), worn=['top','bottom'].map(r=>W.current(r,p)?.p).filter(Boolean);
+    const keys=new Set(worn.map(brandKey).filter(Boolean));
+    const pool=[...pieces(s),...everyPiece().filter(x=>keys.has(brandKey(x)))];
+    return [...new Map(pool.map(x=>[x.id,x])).values()].filter(x=>{const g=M.garment(x);return (g===which || which==='top'&&g==='dress') && !inRoom(x.id);}).slice(0,12);
   }
   function showPanel(focus=true) {
     const root=document.querySelector('#day-menu-root');if(!root)return;
     root.innerHTML=menu?'<section class="day-pop glass-panel" aria-label="'+esc(tr(menu))+'">'+panelContent()+'</section>':'';
     position();
-    if(focus&&menu==='Search')root.querySelector('input')?.focus();
   }
   function position() {
     const panel=document.querySelector('.day-pop');
     if(!panel || !menu)return;
-    const anchor=document.querySelector('[data-menu="'+(menu==='Register'?'Closet':menu==='Booking'?'Reserve':menu)+'"]');
+    const anchor=document.querySelector('[data-menu="'+menu+'"]') || document.querySelector(menu==='Register'?'[data-menu="Closet"],[data-menu-anchor="Register"]':'[data-menu="Reserve"]');
     if(!anchor)return;
     const a=anchor.getBoundingClientRect(), width=panel.offsetWidth;
     const left=Math.max(8,Math.min(innerWidth-width-8,a.left+(a.width-width)/2));
@@ -325,12 +364,11 @@ const DayStore = (() => {
     itemId='';menu=menu===k?'':k;
     if(W.fields.includes(k))activePart=menu || '';
     paint();
-    if(menu==='Search')document.querySelector('#day-search')?.focus();
-    if(menu!=='Search')document.querySelector('[data-menu="'+k+'"]')?.focus({preventScroll:true});
+    document.querySelector('[data-menu="'+k+'"]')?.focus({preventScroll:true});
   }
   function choose(k,value) {
     const c=selected();if(c[k]===value || value==='')delete c[k];else c[k]=value;
-    if(tab()!=='days') {
+    {
       const p=prefs();if(conditions.includes(k))p.expanded=true;
       if(k==='Ride'&&(!c.Ride || ['Walk','Drive'].includes(c.Ride)))delete p.delegated.Ride;
       if(k==='Reserve'&&!c.Reserve)delete p.delegated.Reserve;
@@ -349,13 +387,34 @@ const DayStore = (() => {
     }
     save();
   }
-  function tryPiece(id) {
-    const p=lookup(id);if(!p)return;
+  function keep(id) {
+    const p=lookup(id);if(!p)return false;
     const type=getProduct(id)?'concept':'catalog';
     const record=world.saved.find(x=>x.kind==='product' && x.id===id);
     if(record)record.savedManually=true;
     else world.saved.unshift({kind:'product',id,type,key:'product:'+id,title:p.name,snapshot:type==='catalog'?p:undefined,at:Date.now(),status:'liked',savedManually:true});
-    prefs().scene=shown || prefs().scene;wear(id);menu='';itemId='';navigate('/wardrobe');
+    return true;
+  }
+  // Adding a piece never leaves the page, so several can be picked in a row.
+  function tryPiece(id) {
+    if(!keep(id))return;
+    if(tab()==='discover' && !brandId)prefs().scene=shown || prefs().scene;
+    wear(id);menu='';paint();
+    toast(M.garment(lookup(id))==='other'?'Saved.':'Added to the fitting room.');
+  }
+  function tryLook() {
+    const list=pieces(scene()).filter(p=>M.garment(p)!=='other' && !reasons(p,true).length);
+    if(!list.length)return;
+    prefs().scene=shown || prefs().scene;
+    for(const p of [...list].reverse()){keep(p.id);wear(p.id);}
+    menu='';itemId='';paint();toast('This look is in the fitting room.');
+  }
+  function keepScene(id) {
+    const s=getScene(id);if(!s)return;
+    const had=savedScene(id);
+    if(had)world.saved=world.saved.filter(x=>x!==had);
+    else world.saved.unshift({kind:'scene',id,key:'scene:'+id,title:sceneLabel(branchForScene(id),s),at:Date.now()});
+    save();paint();
   }
   function swap(row,step) {
     const list=W.row(row),index=list.findIndex(r=>r.id===W.current(row,prefs())?.id);
@@ -374,17 +433,12 @@ const DayStore = (() => {
       return {product:productFor(x.id),quantity:1,kind:reservation?'reservation':'retail',...(reservation?{reservationPlan:o.plan || 'refundable'}:{}),size};});
     try{sessionStorage.setItem('digo-cart-v3',JSON.stringify(items));location.assign('/checkout');}catch{toast('Unable to open checkout.');}
   }
-  function openDay(id) {
-    const d=world.plans[id];if(!d)return;
-    const p=prefs();p.day=id;p.outing=d.outing || null;p.handoff={...d.handoff};p.choices=Object.fromEntries(Object.entries(dayChoices(d)).filter(([,v])=>v));p.delegated={...d.delegated};p.worn={...d.worn};p.scene=d.sceneId || null;p.expanded=Object.keys(p.choices).length>0;shown=p.scene || '';writeWorld();
-    navigate(p.scene?'/scene/'+p.scene:'/');
-  }
   function startBody(){
     bodyMode=true;menu='';itemId='';activePart='';paint();
   }
   function delegate(k) {
     const p=prefs();
-    if(tab()==='days'||!p.scene||!services.includes(k)||k==='Ride'&&['Walk','Drive'].includes(p.choices.Ride))return false;
+    if(tab()!=='discover'||!p.scene||!services.includes(k)||['Walk','Drive'].includes(p.choices.Ride))return false;
     p.delegated[k]=!p.delegated[k];p.didDelegate=true;menu='';save();paint();return true;
   }
   function toggleVoice() {
@@ -416,6 +470,7 @@ const DayStore = (() => {
     if(!e.isPrimary || e.button!==0 || !e.target.closest('.day-shell'))return;
     blockClick=0;
     const target=e.target.closest('[data-menu],.day-strip,.day-figure-stage,.day-poster');
+    if(e.target.closest('.day-layer-add'))return;
     if(!target || e.target.closest('.day-pop,.day-face,.day-nav,.day-detail,.day-rail,.day-arrows'))return;
     const chip=target.dataset.menu, figure=target.closest('.day-figure-stage');
     const browsable=target.matches('.day-poster') && !e.target.closest('button:not(.day-ring),a');
@@ -454,7 +509,7 @@ const DayStore = (() => {
   document.addEventListener('wheel',e=>{
     if(menu || itemId || window.DigoSceneMap?.isOpen())return;
     const row=e.target.closest('.day-strip')?.dataset.row;
-    if(!row && !e.target.closest('.day-poster') || e.target.closest('.day-rail'))return;
+    if(!row && !e.target.closest('.day-poster') || e.target.closest('.day-rail,.day-detail'))return;
     const amount=row?e.deltaX:e.deltaY;
     if(Math.abs(amount)<2)return;
     e.preventDefault();const now=performance.now(), paused=now-lastWheel>210;lastWheel=now;
@@ -479,20 +534,27 @@ const DayStore = (() => {
     if(a==='voice')return toggleVoice();
     if(a==='try')return tryPiece(id);
     if(a==='swap')return swap(el.dataset.row,Number(el.dataset.step));
-    if(a==='result-scene')return mapChoice(id);
-    if(a==='open-day')return openDay(id);
+    if(a==='result-scene'){
+      if(!visibleScenes().some(s=>s.id===id))return toast('This scene is outside the current conditions.');
+      return mapChoice(id);
+    }
+    if(a==='back')return navigate('/');
+    if(a==='brand-cat'){brandCat=brandCat===el.dataset.value?'':el.dataset.value;itemId='';paint();return;}
+    if(a==='try-look')return tryLook();
+    if(a==='keep-scene')return keepScene(id);
+    if(a==='layer-pick')return tryPiece(id);
+    if(a==='wear-owned'){wear(id);return navigate('/wardrobe');}
     if(a==='handoff'){menu='Booking';showPanel();return;}
     if(a==='register'){menu='Register';showPanel();return;}
     if(a==='buy-one')return buy([el.dataset.row]);
     if(a==='size'){prefs().size=el.dataset.value;save();menu='';paint();return;}
     if(a==='unit'){prefs().unit=prefs().unit==='in'?'cm':'in';save();paint();return;}
-    if(a==='clear-budget')return choose('Budget','');
     if(a==='clear-measure'){delete prefs().measures[menu];save();menu='';paint();return;}
     if(a==='remove'){
       const r=world.saved.find(x=>x.id===id);if(r){if(r.orderIds?.length||r.testOrderIds?.length)r.savedManually=false;else world.saved=world.saved.filter(x=>x!==r);}
       save();itemId='';paint();return;
     }
-    if(['item','closet-item','result-item'].includes(a)) {
+    if(['item','closet-item'].includes(a)) {
       if(a==='closet-item')wear(id);
       itemId=itemId===id?'':id;menu='';paint();return;
     }
@@ -501,26 +563,17 @@ const DayStore = (() => {
     }
   });
   document.addEventListener('input',e=>{
-    if(e.target.id==='day-search')document.querySelector('#day-results').innerHTML=results(e.target.value);
     if(e.target.closest('[data-form="describe"]'))draft=e.target.value;
   });
   document.addEventListener('change',e=>{if(e.target.id==='day-face-file')W.upload(e.target.files?.[0]);});
   document.addEventListener('submit',async e=>{
     const kind=e.target.dataset.form;if(!kind)return;
     e.preventDefault();const data=new FormData(e.target);
-    if(kind==='budget')return choose('Budget',String(data.get('amount')));
     if(kind==='describe')return describe(String(data.get('text')));
     if(kind==='measure'){
       const val=Number(data.get('value'))*(prefs().unit==='in'?2.54:1);
       if(!(val>0&&val<=350))return;
       prefs().measures[menu]=Math.round(val*10)/10;save();menu='';paint();
-    } else if(kind==='day'){
-      const date=String(data.get('date'));
-      if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return;
-      const id=newId(),p=prefs(),d=J.createPlan(id,'Day');
-      if(!p.scene && scene()?.outing){p.scene=shown;p.outing=scene().outing;}
-      Object.assign(d,{date,conditions:{...p.choices},sceneId:p.scene || null,delegated:{...p.delegated},worn:{...p.worn},handoff:{...p.handoff}});
-      world.plans[id]=d;p.day=id;save();menu='';dayFilters={};paint();
     } else if(kind==='handoff'){
       const h=Object.fromEntries(['venue','time','date','people','url'].map(k=>[k,String(data.get(k) || '').trim()]));
       if(h.url && !/^https:\/\//i.test(h.url))return toast('Use an HTTPS booking link.');
@@ -553,7 +606,7 @@ const DayStore = (() => {
     if(menu)return;
     const row=e.target.closest('.day-strip')?.dataset.row;
     if(row&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();swap(row,e.key==='ArrowLeft'?-1:1);document.querySelector('.day-strip.'+row)?.focus();}
-    if(tab()==='discover'&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();step(e.key==='ArrowUp'?-1:1);}
+    if(tab()==='discover'&&!brandId&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();step(e.key==='ArrowUp'?-1:1);}
   });
   function changeLanguage() {
     document.documentElement.lang=L.get();
@@ -570,7 +623,6 @@ const DayStore = (() => {
       const next=replacements[i];
       if(!next || field.name!==next.name || field.type!==next.type)return;
       if(field.type==='file')next.replaceWith(field);else next.value=field.value;
-      if(field.id==='day-search')document.querySelector('#day-results').innerHTML=results(field.value);
     });
     if(focused)document.querySelector('[data-store-language]')?.focus({preventScroll:true});
   }
